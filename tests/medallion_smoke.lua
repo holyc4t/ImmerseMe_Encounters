@@ -51,3 +51,57 @@ test("medallion: waiting count on the ring", function()
 	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2")
 	eq(m.name.value, "A", "first stays"); eq(m.count.value, "1", "one waiting behind it")
 end)
+
+test("medallion: hover swaps the name for buttons and pauses the timer", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Power Word: Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.hover(m, true)
+	eq(m.buttons:IsShown(), true, "buttons"); eq(m.name:IsShown(), false, "name hidden")
+	ok(table.concat(GameTooltip.lines, "|"):find("A passing kindness"), "tooltip header")
+	ok(table.concat(GameTooltip.lines, "|"):find("Power Word: Fortitude"), "spell in tooltip")
+	env.tick(30); eq(m:IsShown(), true, "timer paused while hovered")
+	env.hover(m, false); eq(m.name:IsShown(), true, "name back")
+end)
+
+test("medallion: Thank answers, turns sage, folds", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.units.target = "Player-1-1" -- MockUI's UnitGUID reads env.units
+	env.hover(m, true); env.press("THANK")
+	eq(env.sent[1], { "THANK", "Aeloria" }, "emote sent"); eq(e.status, "responded", "answered")
+	eq(m.state, "answered", "answered state"); ok(m.name.value:find("Thanked"), "label")
+	env.tick(2.1); eq(m.state, "folding", "folds after 2 s"); env.tick(0.5); eq(m:IsShown(), false, "gone")
+end)
+
+test("medallion: a refusal keeps it open and explains in the tooltip", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.units.target = "Player-1-1"; env.invisible = true -- known, out of sight
+	env.hover(m, true); env.press("BOW")
+	eq(e.status, "new", "pending"); eq(m.state, "open", "still open")
+	ok(table.concat(GameTooltip.lines, "|"):find("out of sight"), "reason in tooltip")
+end)
+
+test("medallion: Pass folds at once; demo never sends", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); env.tick(1)
+	env.hover(m, true); env.press("whisper"); eq(#env.sent, 0, "demo silent")
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1") -- arrives while demo is answered
+	env.tick(3); eq(m:IsShown(), false, "demo folded, new one not auto-shown")
+	eq(env.ns:Latest().name, "Aeloria", "new one waits in the journal")
+	SlashCmdList.IMMERSEMEENCOUNTERS("reply"); env.tick(1); env.hover(m, true); env.press("dismiss")
+	eq(m.state, "folding", "pass folds now"); eq(env.ns.history[1].status, "dismissed", "dismissed")
+end)
+
+test("medallion: combat mid-hover hides everything and nothing comes back by itself", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(0.3)
+	env.hover(m, true); env.combat = true; env.ns:OnCombat()
+	eq(m:IsShown(), false, "hidden"); eq(rawget(m, "entry"), nil, "cleared")
+	env.combat = false; env.tick(5); eq(m:IsShown(), false, "not back after combat")
+end)
