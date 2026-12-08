@@ -37,7 +37,7 @@ function ok(cond, msg)
 	if not cond then error("not ok: " .. tostring(msg), 2) end
 end
 
-for _, spec in ipairs({ "tests/core_spec.lua", "tests/ui_smoke.lua" }) do dofile(spec) end
+for _, spec in ipairs({ "tests/core_spec.lua", "tests/emote_spec.lua", "tests/ui_smoke.lua" }) do dofile(spec) end
 
 local passed, failed = 0, 0
 for _, t in ipairs(tests) do
