@@ -1,0 +1,11 @@
+<Bindings>
+    <Binding name="IME_DIALOGUE" header="IMMERSEME_ENCOUNTERS">
+        ImmerseMeEncounters_ToggleDialogue()
+    </Binding>
+    <Binding name="IME_RECENT">
+        ImmerseMeEncounters_ToggleJournal()
+    </Binding>
+    <Binding name="IME_RESPOND">
+        ImmerseMeEncounters_ShowRecent()
+    </Binding>
+</Bindings>
