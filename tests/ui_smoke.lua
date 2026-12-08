@@ -2,10 +2,10 @@
 ---@diagnostic disable: undefined-global, undefined-field, lowercase-global
 -- UI smoke test with mock widgets: slash commands, dialogue compass, prompt, journal, settings.
 test("ui: panels and slash commands", function()
-	local env=dofile("tests/mock_ui.lua")({"Data.lua","Core.lua","UI.lua"})
+	local env=dofile("tests/mock_ui.lua")({"Data.lua","Core.lua","Medallion.lua","UI.lua"})
 	local ns,sent,click=env.ns,env.sent,env.click
 	local dialogue=ImmerseMeEncounters_Dialogue
-	local prompt=ImmerseMeEncounters_Prompt
+	local prompt=ImmerseMeEncounters_Medallion
 	local journal=ImmerseMeEncounters_Journal
 	local settings=ImmerseMeEncounters_Settings
 	eq(dialogue:IsShown(),false,"dialogue initially hidden")
@@ -17,13 +17,13 @@ test("ui: panels and slash commands", function()
 	eq(sent[1][2],"SAY","auto solo channel")
 	eq(dialogue:IsShown(),false,"dialogue closes")
 	SlashCmdList.IMMERSEMEENCOUNTERS("demo")
-	eq(prompt:IsShown(),true,"demo opens")
-	click(prompt,"Thank")
-	eq(#sent,1,"demo never sends"); eq(prompt:IsShown(),false,"demo dismissed")
+	eq(prompt:IsShown(),true,"demo opens the medallion")
+	eq(#sent,1,"demo never sends")
 	SlashCmdList.IMMERSEMEENCOUNTERS("journal"); eq(journal:IsShown(),true,"journal opens")
 	SlashCmdList.IMMERSEMEENCOUNTERS("settings"); eq(settings:IsShown(),true,"settings opens")
 	click(settings,"Prompts: On"); eq(ns.db.enabled,false,"settings updates db")
+	ns:HideMedallion()
 	click(settings,"Preview encounter"); eq(prompt:IsShown(),true,"settings demo")
-	click(prompt,"Whisper"); eq(#sent,1,"demo whisper does not send")
+	eq(#sent,1,"demo does not send")
 	ns:OnCombat(); eq(journal:IsShown(),false,"combat hides journal")
 end)

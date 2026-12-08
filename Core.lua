@@ -37,7 +37,8 @@ end
 function ns:Placement(minimapWidth)
     local m=self.medallion
     local r,a=m.radius*minimapWidth/2,math.rad(m.angle)
-    return r*math.cos(a)+self.db.nudgeX, r*math.sin(a)+self.db.nudgeY
+    local db=self.db or {}   -- laid out once at load, before saved variables exist
+    return r*math.cos(a)+(db.nudgeX or 0), r*math.sin(a)+(db.nudgeY or 0)
 end
 -- Unanswered encounters other than the one on screen.
 function ns:Waiting(shown)

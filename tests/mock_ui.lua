@@ -78,8 +78,8 @@ return function(files)
 
 	local function visible(w)
 		while w do
-			if not w.visible then return false end
-			w = w.parent
+			if not rawget(w, "visible") then return false end
+			w = rawget(w, "parent")
 		end
 		return true
 	end

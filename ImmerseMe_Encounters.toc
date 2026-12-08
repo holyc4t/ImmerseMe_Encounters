@@ -11,4 +11,5 @@
 
 Data.lua
 Core.lua
+Medallion.lua
 UI.lua
