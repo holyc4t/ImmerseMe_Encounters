@@ -94,6 +94,12 @@ local ACTIONS = {
     { action = "dismiss", label = "x", tip = "Pass: answer nothing", color = LINEN },
 }
 local respond, showTooltip   -- defined below
+-- Full text width. A FontString with a set width reports at most that width, so measure unbounded.
+local function measure(fs)
+    if fs.GetUnboundedStringWidth then return fs:GetUnboundedStringWidth() end
+    fs:SetWidth(0)
+    return fs:GetStringWidth()
+end
 local list = {}
 for i, a in ipairs(ACTIONS) do
     local b = CreateFrame("Button", nil, buttons)
@@ -123,7 +129,7 @@ end
 local function layoutButtons()
     local x = 0
     for i, b in ipairs(list) do
-        local w = b.text:GetStringWidth() + 4
+        local w = measure(b.text) + 4
         b:SetWidth(w)
         b:ClearAllPoints()
         b:SetPoint("LEFT", x, 0)
@@ -188,6 +194,11 @@ end
 local function setHover(on)
     if on and f.state ~= "open" and f.state ~= "arriving" then return end
     f.hovered = on
+    if on then
+        -- Hovering while it fades brings it back: keep at least a fade's worth of time.
+        f.untilTime = math.max(f.untilTime or 0, GetTime() + M.fadeOut)
+        f:SetAlpha(1)
+    end
     buttons:SetShown(on)
     name:SetShown(not on); verb:SetShown(not on)
     if f.state == "open" then setWidth(on and math.max(f.target, f.buttonsWidth + PAD) or f.target) end
@@ -216,9 +227,10 @@ function respond(action)
     name:SetText(CHECK .. ns.answered[action])
     name:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
     edges(SAGE)
-    f.target = math.min(M.ribbonMax, name:GetStringWidth() + PAD)
+    f.target = math.min(M.ribbonMax, measure(name) + PAD)
     name:SetWidth(f.target - PAD + 8)
     setWidth(f.target)
+    f:SetAlpha(1)
     f.state, f.t = "answered", 0
 end
 
@@ -242,7 +254,7 @@ function ns:ShowEncounter(e)
     buttons:Hide()
     layoutButtons()
     -- "Aeloria blessed you": a long name is truncated so the ribbon stays within ribbonMax.
-    local nameW, verbW = name:GetStringWidth(), verb:GetStringWidth()
+    local nameW, verbW = measure(name), measure(verb)
     f.target = math.min(M.ribbonMax, nameW + VERB_GAP + verbW + PAD)
     name:SetWidth(math.max(1, math.min(nameW + 2, M.ribbonMax - PAD - VERB_GAP - verbW)))
     setWidth(0)
@@ -267,7 +279,10 @@ function states.arriving(dt)
     disc:SetAlpha(math.min(1, f.t / FADE_IN))
     local p = math.max(0, math.min(1, (f.t - FADE_IN) / M.unfurl))
     setWidth(f.target * ease(p))
-    if p >= 1 then f.state = "open" end
+    if p >= 1 then
+        f.state = "open"
+        if f.hovered then setWidth(math.max(f.target, f.buttonsWidth + PAD)) end
+    end
 end
 function states.open(dt)
     if f.hovered then f.untilTime = f.untilTime + dt end

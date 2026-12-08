@@ -139,3 +139,37 @@ test("medallion: hover shows worded buttons; a preview is marked in the tooltip 
 	ok(table.concat(GameTooltip.lines, "|"):find("Preview"), "preview noted in the tooltip")
 	ok(m.ribbon.width >= m.buttonsWidth + 34, "ribbon widens to fit the buttons")
 end)
+
+test("review: a second encounter measures its name afresh (no truncation from the last one)", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.ns:HideMedallion()
+	env.ns:ShowEncounter(env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
+	eq(m.ribbon.width, 6 * 7 + 4 + 6 * 11 + 34, "full width for the longer name")
+end)
+
+test("review: hovering while it unfurls still widens the ribbon for the buttons", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(0.3)
+	env.hover(m, true); env.tick(1)
+	ok(m.ribbon.width >= m.buttonsWidth + 34, "room for every button")
+end)
+
+test("review: hovering while it fades brings it back to full strength", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(13.5)
+	ok(m.alpha < 1, "fading"); env.hover(m, true); env.tick(0.1)
+	eq(m.alpha, 1, "opaque while hovered")
+end)
+
+test("review: previews are not counted as waiting encounters", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); SlashCmdList.IMMERSEMEENCOUNTERS("demo")
+	env.ns:HideMedallion()
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1")
+	eq(m.count:IsShown(), false, "no phantom count")
+end)

@@ -45,7 +45,7 @@ function ns:Waiting(shown)
     self:Prune()
     local n=0
     for _,e in ipairs(self.history) do
-        if e.status=="new" and e~=shown then n=n+1 end
+        if e.status=="new" and e~=shown and not e.demo then n=n+1 end
     end
     return n
 end

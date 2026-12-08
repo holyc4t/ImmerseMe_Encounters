@@ -15,7 +15,12 @@ return function(files)
 	function methods:CreateTexture() return CreateFrame("Texture", nil, self) end
 	function methods:SetText(v) self.value = v end
 	function methods:GetText() return self.value or "" end
-	function methods:GetStringWidth() return 6 * #(self.value or "") end
+	-- Like the client: a FontString with a set width reports at most that width.
+	function methods:GetUnboundedStringWidth() return 6 * #(self.value or "") end
+	function methods:GetStringWidth()
+		local full, w = 6 * #(self.value or ""), rawget(self, "width")
+		return (w and w > 0) and math.min(full, w) or full
+	end
 	function methods:GetName() return self.name end
 	function methods:GetCenter() return 500, 400 end
 	function methods:GetParent() return self.parent end
