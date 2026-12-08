@@ -25,6 +25,8 @@ return function(files)
 	function methods:GetWidth() return self.width or 0 end
 	function methods:SetSize(wd, h) self.width, self.height = wd, h end
 	function methods:SetAlpha(a) self.alpha = a end
+	function methods:SetScale(v) self.scale = v end
+	function methods:GetScale() return self.scale or 1 end
 	function methods:GetAlpha() return self.alpha or 1 end
 	function methods:SetTexture(t) self.texture = t end
 	function methods:SetTextColor(r, g, b) self.color = { r, g, b } end

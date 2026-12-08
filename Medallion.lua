@@ -13,12 +13,15 @@ local GAP, VERB_GAP = 10, 4       -- between worded buttons; between the name an
 local VERB = "blessed you"
 local M = ns.medallion
 local TAIL, TUCK = 11, 9          -- swallowtail width; how far the ribbon tucks under the medallion
-local PAD = 26                    -- ribbon width around the name: notch + tuck + breathing room
+-- Ribbon width around the text: 14 px for the notch on the left, 14 px hidden under the ring on
+-- the right (the tuck plus the ring's overhang beyond the 30 px frame), 6 px breathing room.
+local PAD = 34
 local FADE_IN = 0.25              -- the medallion appears before the ribbon unfurls
 
 local f = CreateFrame("Frame", "ImmerseMeEncounters_Medallion", Minimap)
 f:SetSize(M.size, M.size)
 f:SetFrameStrata("MEDIUM")
+f:SetScale(M.scale)               -- every size below is at 1:1; the whole medallion scales together
 f:SetFrameLevel(Minimap:GetFrameLevel() + 12)
 f:EnableMouse(true)
 f:Hide()
@@ -145,7 +148,9 @@ end
 
 function ns:LayoutMedallion()
     f:ClearAllPoints()
-    f:SetPoint("CENTER", Minimap, "CENTER", self:Placement(Minimap:GetWidth()))
+    -- A scaled frame reads its offsets in its own units: divide to stay on the arc.
+    local x, y = self:Placement(Minimap:GetWidth())
+    f:SetPoint("CENTER", Minimap, "CENTER", x / M.scale, y / M.scale)
 end
 
 function ns:RefreshMedallionCount()
