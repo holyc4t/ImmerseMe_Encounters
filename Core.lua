@@ -67,7 +67,7 @@ function ns:Trace(reason)
 end
 function ns:Status()
     local d=self.diagnostics
-    self:Feedback("v0.1.1 | prompts "..(self.db.enabled and "ON" or "OFF").." | minimum "..self.db.minDuration.."s | group "..(self.db.includeGroup and "ON" or "OFF"))
+    self:Feedback("Prompts "..(self.db.enabled and "ON" or "OFF").." | minimum "..self.db.minDuration.."s | group "..(self.db.includeGroup and "ON" or "OFF"))
     self:Feedback("Aura events: "..d.events.."; added: "..d.added.."; refreshed: "..d.refreshed.."; encounters: "..d.prompts)
     local keys={}; for k in pairs(d.reasons) do keys[#keys+1]=k end; table.sort(keys)
     for _,k in ipairs(keys) do self:Feedback(k..": "..d.reasons[k]) end
