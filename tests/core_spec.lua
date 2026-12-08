@@ -18,20 +18,23 @@ test("core: encounters, responses and dialogue", function()
 	function UnitInParty(u) return u=="party1" and true or nil end
 	function UnitInRaid(u) return u=="raid1" and 1 or nil end
 	function UnitFullName(u) return ({target="Aeloria",party1="Brannor",raid1="Elyndra",friend="Lorien",other="Mira",third="Thalia",fourth="Doran"})[u] end
+	local guids={target="Player-1-01",party1="Player-1-02",raid1="Player-1-03",friend="Player-1-04",other="Player-1-05",third="Player-1-06",fourth="Player-1-07"}
+	function UnitGUID(u) return guids[u] end
+	function UnitIsVisible(u) return guids[u]~=nil end
 	function IsInGroup() return group end
 	function IsInRaid() return raid end
 	C_UnitAuras={GetAuraDataByIndex=function(_,i) return auras[i] end}
 	C_ChatInfo={
 	    InChatMessagingLockdown=function() return false end,
 	    SendChatMessage=function(msg,ch,_,target) sent[#sent+1]={msg,ch,target} end,
-	    PerformEmote=function(emote,name) sent[#sent+1]={emote,name}; return true end
+	    PerformEmote=function(emote,name) sent[#sent+1]={emote,name}; return false end
 	}
 	function CreateFrame() return {RegisterEvent=function() end,SetScript=function() end} end
 	assert(loadfile("Data.lua"))("ImmerseMe_Encounters",ns)
 	assert(loadfile("Core.lua"))("ImmerseMe_Encounters",ns)
 	ns:InitDB()
 	local function aura(id,u,dur)
-	    return {auraInstanceID=id,sourceUnit=u,duration=dur or 1800,name="Fortitude",icon=123}
+	    return {auraInstanceID=id,sourceUnit=u,duration=dur or 1800,expirationTime=type(dur or 1800)=="number" and now+(dur or 1800) or nil,name="Fortitude",icon=123}
 	end
 	auras={aura(1,"target")}; ns:Scan(true); eq(#ns.history,0,"baseline")
 	auras[2]=aura(2,"target"); ns:Scan(false); eq(#ns.history,1,"new stranger buff")
@@ -48,8 +51,8 @@ test("core: encounters, responses and dialogue", function()
 	eq(#sent,1,"demo never transmits")
 	ns.db.includeGroup=true; auras[9]=aura(9,"party1"); ns:Scan(false); eq(#ns.history,3,"optional group")
 	local g=ns:Latest(); eq(ns:Respond(g,"whisper"),true,"explicit whisper"); eq(sent[2][3],"Brannor","correct whisper recipient")
-	local fail=ns:Record("Mira","Blessing",nil,false)
-	C_ChatInfo.PerformEmote=function() return false end
+	local fail=ns:Record("Mira","Blessing",nil,false,"Player-1-05")
+	C_ChatInfo.PerformEmote=function() return true end -- restricted
 	eq(ns:Respond(fail,"BOW"),false,"failed emote")
 	eq(fail.status,"new","failed response remains pending")
 	combat=true; auras[10]=aura(10,"other"); ns:Scan(false); eq(ns.baselined,false,"combat invalidates baseline")

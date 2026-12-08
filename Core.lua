@@ -17,6 +17,9 @@ end
 ns.SafeText = safeText
 ns.history, ns.seen, ns.cooldown = {}, {}, {}
 local MAX_HISTORY, MAX_AGE, COOLDOWN = 20, 900, 120
+-- After login or a loading screen the game re-announces every buff under new IDs.
+-- Only a buff cast within the last few seconds is an encounter.
+local FRESH = 10
 function ns:InitDB()
     if type(ImmerseMeEncountersDB) ~= "table" then ImmerseMeEncountersDB = {} end
     self.db = ImmerseMeEncountersDB
@@ -37,13 +40,13 @@ function ns:Prune()
         if now-stamp > COOLDOWN then self.cooldown[key] = nil end
     end
 end
-function ns:Record(name, spell, icon, demo)
+function ns:Record(name, spell, icon, demo, guid)
     if not validName(name) then return end
     self:Prune()
     local now = GetTime()
     if not demo and self.cooldown[name] then return end
     if not demo then self.cooldown[name] = now end
-    local entry={ name=name, spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
+    local entry={ name=name, guid=guid, spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
     table.insert(self.history,1,entry)
     while #self.history > MAX_HISTORY do table.remove(self.history) end
     if self.db.enabled or demo then
@@ -72,9 +75,16 @@ function ns:Status()
     local keys={}; for k in pairs(d.reasons) do keys[#keys+1]=k end; table.sort(keys)
     for _,k in ipairs(keys) do self:Feedback(k..": "..d.reasons[k]) end
 end
-local function sourceName(aura)
-    local u=clean(aura.sourceUnit,"string")
-    if not u then return nil,"caster unavailable" end
+-- A stranger you are not targeting has no unit token, so aura.sourceUnit is nil.
+-- Forever's C_UnitAuras.GetAuraCasterGUID still names the caster by GUID.
+local function casterGUID(aura)
+    if not (C_UnitAuras and C_UnitAuras.GetAuraCasterGUID) then return end
+    local id=clean(aura.auraInstanceID,"number")
+    if not id then return end
+    local ok,guid=pcall(C_UnitAuras.GetAuraCasterGUID,"player",id)
+    return ok and clean(guid,"string") or nil
+end
+local function unitIdentity(u)
     if u=="player" or u=="pet" or u=="vehicle" then return nil,"self buff" end
     local isSelf=UnitIsUnit(u,"player")
     if issecretvalue and issecretvalue(isSelf) then return nil,"caster restricted" end
@@ -90,13 +100,42 @@ local function sourceName(aura)
     local name,realm=UnitFullName(u)
     name,realm=clean(name,"string"),clean(realm,"string")
     if not validName(name) and UnitName then name,realm=UnitName(u); name,realm=clean(name,"string"),clean(realm,"string") end
+    return guid,nil,name,realm
+end
+local function guidIdentity(guid)
+    if not guid:match("^Player%-") then return nil,"caster not a readable player" end
+    if UnitGUID and clean(UnitGUID("player"),"string")==guid then return nil,"self buff" end
+    if not ns.db.includeGroup and IsGUIDInGroup then
+        local inGroup=IsGUIDInGroup(guid)
+        if issecretvalue and issecretvalue(inGroup) then return nil,"group restricted" end
+        if inGroup then return nil,"group buff" end
+    end
+    local name,realm
+    if UnitNameFromGUID then
+        name,realm=UnitNameFromGUID(guid)
+        name,realm=clean(name,"string"),clean(realm,"string")
+    end
+    return guid,nil,name,realm
+end
+local function sourceName(aura)
+    local u=clean(aura.sourceUnit,"string")
+    local guid,why,name,realm
+    if u then guid,why,name,realm=unitIdentity(u)
+    else
+        guid=casterGUID(aura)
+        if not guid then return nil,"caster unavailable" end
+        guid,why,name,realm=guidIdentity(guid)
+    end
+    if why then return nil,why end
     if not validName(name) and guid and guid:match("^Player%-") and GetPlayerInfoByGUID then
         local _,_,_,_,_,n,r=GetPlayerInfoByGUID(guid)
         name,realm=clean(n,"string"),clean(r,"string")
     end
     if not validName(name) then return nil,"caster name unavailable" end
-    if realm and realm~="" then name=name.."-"..realm end
-    if validName(name) then return name end
+    -- Forever has no realms, yet the name APIs add a "-Suffix". /thank Name-Suffix
+    -- matches nobody, so the game thanks everyone. Keep the bare name only.
+    name=name:match("^[^%-]+")
+    if validName(name) then return name,nil,guid end
     return nil,"caster name invalid"
 end
 local function snapshot(aura)
@@ -111,12 +150,15 @@ local function candidate(aura)
     local duration=clean(aura.duration,"number")
     if not duration then ns:Trace("duration unavailable"); return end
     if duration<ns.db.minDuration then ns:Trace("short buff"); return end
+    local expiry=clean(aura.expirationTime,"number")
+    if not expiry or expiry<=0 then ns:Trace("cast time unavailable"); return end
+    if GetTime()-(expiry-duration)>FRESH then ns:Trace("old buff"); return end
     local spell=clean(aura.name,"string")
     if not spell then ns:Trace("spell unavailable"); return end
-    local ok,name,why=pcall(sourceName,aura)
+    local ok,name,why,guid=pcall(sourceName,aura)
     if not ok then ns:Trace("caster API unavailable"); return end
     if not name then ns:Trace(why or "caster unavailable"); return end
-    local e=ns:Record(name,spell,clean(aura.icon,"number"))
+    local e=ns:Record(name,spell,clean(aura.icon,"number"),false,guid)
     if e then ns.diagnostics.prompts=ns.diagnostics.prompts+1; ns:Trace("encounter recorded")
     else ns:Trace("caster cooldown") end
 end
@@ -225,6 +267,31 @@ function ns:SendText(msg, channel, target)
     if not ok or (issecretvalue and issecretvalue(result)) or result==false then return false,"Chat request could not be submitted." end
     return true,"Message submitted."
 end
+-- Unit tokens that can point at a player. A directed emote only reaches someone
+-- the client can see; for anyone else the game emotes at "everyone".
+local UNITS={"target","mouseover","focus","softfriend","softinteract"}
+for i=1,4 do UNITS[#UNITS+1]="party"..i end
+for i=1,40 do UNITS[#UNITS+1]="raid"..i end
+for i=1,40 do UNITS[#UNITS+1]="nameplate"..i end
+-- Returns true (in sight), false (known to be out of sight) or nil (no unit token:
+-- usually a stranger nearby; /thank Name reaches them just as typing it would).
+function ns:InSight(guid)
+    if type(guid)~="string" or not guid:match("^Player%-") then return end
+    local function check(u)
+        if not UnitIsVisible then return true end
+        return clean(UnitIsVisible(u),"boolean")==true
+    end
+    if UnitTokenFromGUID then
+        local ok,u=pcall(UnitTokenFromGUID,guid)
+        u=ok and clean(u,"string")
+        if u then return check(u) end
+    end
+    if not UnitGUID then return end
+    for _,u in ipairs(UNITS) do
+        local ok,g=pcall(UnitGUID,u)
+        if ok and clean(g,"string")==guid then return check(u) end
+    end
+end
 function ns:Respond(entry, action)
     if not entry or entry.status~="new" then return false,"This encounter is no longer pending." end
     if GetTime()-entry.at>MAX_AGE then return false,"This encounter has expired." end
@@ -238,9 +305,18 @@ function ns:Respond(entry, action)
         return ok,msg
     end
     if not validName(entry.name) then return false,"No valid recipient." end
+    if self:InSight(entry.guid)==false then
+        return false,safeText(entry.name).." is out of sight. Target them to respond in person, or Whisper."
+    end
     if not C_ChatInfo or not C_ChatInfo.PerformEmote then return false,"Emote API unavailable; try Whisper." end
-    local ok,result=pcall(C_ChatInfo.PerformEmote,action,entry.name)
-    if not ok or clean(result,"boolean")~=true then return false,"Emote unavailable. Try Whisper instead." end
+    -- PerformEmote returns "restricted": false means the emote went out. Blizzard's
+    -- chat box reads it the same way (ChatFrameEditBox: if not restricted then ... end).
+    local ok,restricted=pcall(C_ChatInfo.PerformEmote,action,entry.name)
+    if self.debug then
+        self:Feedback(("Emote %s -> \"%s\" (%s)"):format(action,safeText(entry.name),
+            not ok and "error" or (issecretvalue and issecretvalue(restricted)) and "secret" or tostring(restricted)))
+    end
+    if not ok or clean(restricted,"boolean")==true then return false,"Emote unavailable. Try Whisper instead." end
     entry.status="responded"
     return true,"Emote submitted."
 end
