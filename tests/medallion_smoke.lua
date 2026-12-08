@@ -1,0 +1,188 @@
+-- Runs under standalone Lua (tests/run.lua), not the WoW client.
+---@diagnostic disable: undefined-global, undefined-field, lowercase-global
+-- The encounter medallion with mock widgets: arrival, placement, fading, hover, responses, combat.
+local MockUI = dofile("tests/mock_ui.lua")
+local FILES = { "Data.lua", "Core.lua", "Medallion.lua", "UI.lua" }
+
+test("medallion: an encounter unfurls the ribbon and fades into the journal", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	eq(m:IsShown(), false, "hidden at start")
+	local e = env.ns:Record("Aeloria", "Power Word: Fortitude", 135987, false, "Player-1-1")
+	eq(m:IsShown(), true, "shown"); eq(m.entry, e, "this entry")
+	eq(m.name.value, "Aeloria", "name on the ribbon")
+	eq(m.verb.value, "blessed you", "says why it appeared")
+	ok(tostring(m.icon.texture):find("medallion_emblem$"), "the Encounters emblem, not the spell icon")
+	eq(m.point[2], Minimap, "anchored to the minimap")
+	eq(m.scale, 1.15, "a little bigger than 1:1")
+	local px, py = env.ns:Placement(Minimap:GetWidth())
+	ok(math.abs(m.point[4] * m.scale - px) < 0.01 and math.abs(m.point[5] * m.scale - py) < 0.01, "offsets compensate the scale")
+	local full = 6 * 7 + 4 + 6 * 11 + 34 -- name + gap + "blessed you" + padding (notch, ring)
+	env.tick(0.3); ok(m.ribbon.width > 0 and m.ribbon.width < full, "unfurling")
+	env.tick(0.6); eq(m.ribbon.width, full, "fully open")
+	env.hover(m, true)
+	ok(table.concat(GameTooltip.lines, "|"):find("|T135987:", 1, true), "spell icon in the tooltip")
+	env.hover(m, false)
+	env.tick(14); eq(m:IsShown(), false, "faded after promptSeconds")
+	eq(e.status, "new", "still answerable"); eq(#env.sent, 0, "nothing sent")
+end)
+
+test("medallion: re-anchors when the minimap changes size", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local x1 = m.point[4]
+	Minimap.width = 280; Minimap.scripts.OnSizeChanged(Minimap)
+	ok(math.abs(m.point[4] - 2 * x1) < 0.01, "moved out with the bigger minimap")
+end)
+
+test("medallion: long names cap the ribbon at 180 px", function()
+	local env = MockUI(FILES)
+	env.ns:Record(string.rep("W", 40), "Fortitude", nil, false, "Player-1-1")
+	env.tick(1); eq(ImmerseMeEncounters_Medallion.ribbon.width, 180, "capped")
+end)
+
+test("medallion: silent in dungeons, but an explicit reply still shows", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.instance = "party"
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1")
+	eq(m:IsShown(), false, "no automatic popup"); eq(env.ns:Latest(), e, "in the journal")
+	SlashCmdList.IMMERSEMEENCOUNTERS("reply")
+	eq(m:IsShown(), true, "shown on request")
+end)
+
+test("medallion: waiting count on the ring", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1")
+	eq(m.count:IsShown(), false, "none waiting")
+	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2")
+	eq(m.name.value, "A", "first stays"); eq(m.count.value, "1", "one waiting behind it")
+end)
+
+test("medallion: hover swaps the name for buttons and pauses the timer", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Power Word: Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.hover(m, true)
+	eq(m.buttons:IsShown(), true, "buttons"); eq(m.name:IsShown(), false, "name hidden")
+	ok(table.concat(GameTooltip.lines, "|"):find("A passing kindness"), "tooltip header")
+	ok(table.concat(GameTooltip.lines, "|"):find("Power Word: Fortitude"), "spell in tooltip")
+	env.tick(30); eq(m:IsShown(), true, "timer paused while hovered")
+	env.hover(m, false); eq(m.name:IsShown(), true, "name back")
+end)
+
+test("medallion: Thank answers, turns sage, folds", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.units.target = "Player-1-1" -- MockUI's UnitGUID reads env.units
+	env.hover(m, true); env.press("THANK")
+	eq(env.sent[1], { "THANK", "Aeloria" }, "emote sent"); eq(e.status, "responded", "answered")
+	eq(m.state, "answered", "answered state"); ok(m.name.value:find("Thanked"), "label")
+	env.tick(2.1); eq(m.state, "folding", "folds after 2 s"); env.tick(0.5); eq(m:IsShown(), false, "gone")
+end)
+
+test("medallion: a refusal keeps it open and explains in the tooltip", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.units.target = "Player-1-1"; env.invisible = true -- known, out of sight
+	env.hover(m, true); env.press("BOW")
+	eq(e.status, "new", "pending"); eq(m.state, "open", "still open")
+	ok(table.concat(GameTooltip.lines, "|"):find("out of sight"), "reason in tooltip")
+end)
+
+test("medallion: Pass folds at once; demo never sends", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); env.tick(1)
+	env.hover(m, true); env.press("whisper"); eq(#env.sent, 0, "demo silent")
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1") -- arrives while demo is answered
+	env.tick(3); eq(m:IsShown(), false, "demo folded, new one not auto-shown")
+	eq(env.ns:Latest().name, "Aeloria", "new one waits in the journal")
+	SlashCmdList.IMMERSEMEENCOUNTERS("reply"); env.tick(1); env.hover(m, true); env.press("dismiss")
+	eq(m.state, "folding", "pass folds now"); eq(env.ns.history[1].status, "dismissed", "dismissed")
+end)
+
+test("medallion: combat mid-hover hides everything and nothing comes back by itself", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(0.3)
+	env.hover(m, true); env.combat = true; env.ns:OnCombat()
+	eq(m:IsShown(), false, "hidden"); eq(rawget(m, "entry"), nil, "cleared")
+	env.combat = false; env.tick(5); eq(m:IsShown(), false, "not back after combat")
+end)
+
+test("medallion: /ime nudge moves it and /ime reset puts it back", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local x0 = m.point[4]
+	SlashCmdList.IMMERSEMEENCOUNTERS("nudge 10 -4")
+	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 10, -4 }, "saved")
+	ok(math.abs((m.point[4] - x0) * m.scale - 10) < 0.01, "moved 10 minimap pixels now, no reload")
+	SlashCmdList.IMMERSEMEENCOUNTERS("reset")
+	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 0, 0 }, "reset")
+end)
+
+test("medallion: hover shows worded buttons; a preview is marked in the tooltip only", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); env.tick(1)
+	eq(m.name.value, "Aeloria", "plain name on the ribbon")
+	env.hover(m, true)
+	local labels = {}
+	for _, w in ipairs(env.widgets) do
+		if w.kind == "Button" and w.action and rawget(w, "text") then labels[#labels + 1] = w.text.value end
+	end
+	eq(labels, { "Thank", "Bow", "Whisper", "x" }, "words, not spell icons")
+	ok(table.concat(GameTooltip.lines, "|"):find("Preview"), "preview noted in the tooltip")
+	ok(m.ribbon.width >= m.buttonsWidth + 34, "ribbon widens to fit the buttons")
+end)
+
+test("review: a second encounter measures its name afresh (no truncation from the last one)", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.ns:HideMedallion()
+	env.ns:ShowEncounter(env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
+	eq(m.ribbon.width, 6 * 7 + 4 + 6 * 11 + 34, "full width for the longer name")
+end)
+
+test("review: hovering while it unfurls still widens the ribbon for the buttons", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(0.3)
+	env.hover(m, true); env.tick(1)
+	ok(m.ribbon.width >= m.buttonsWidth + 34, "room for every button")
+end)
+
+test("review: hovering while it fades brings it back to full strength", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(13.5)
+	ok(m.alpha < 1, "fading"); env.hover(m, true); env.tick(0.1)
+	eq(m.alpha, 1, "opaque while hovered")
+end)
+
+test("review: previews are not counted as waiting encounters", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); SlashCmdList.IMMERSEMEENCOUNTERS("demo")
+	env.ns:HideMedallion()
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1")
+	eq(m.count:IsShown(), false, "no phantom count")
+end)
+
+test("medallion: pointing at a button keeps the main tooltip, no extra hint", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Power Word: Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.hover(m, true)
+	for _, w in ipairs(env.widgets) do
+		if w.kind == "Button" and w.action == "whisper" then env.hover(w, true); env.hover(w, false) end
+	end
+	ok(GameTooltip.owner == m, "still the medallion tooltip")
+	ok(not table.concat(GameTooltip.lines, "|"):find("your thanks"), "no button hint")
+	ok(not table.concat(GameTooltip.lines, "|"):find("x to pass"), "no hint line")
+end)

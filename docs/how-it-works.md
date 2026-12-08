@@ -42,7 +42,9 @@ never falls back to another channel. Messages with `|` (links, colour codes) are
 
 ## Combat
 
-In combat the prompt is held back, open panels close and no message is sent. After combat the
+In combat the medallion is held back, open panels close and no message is sent. Inside dungeons
+and raids the medallion stays hidden too; encounters go to the journal, and `/ime reply` still shows
+one when you ask. After combat the
 auras are baselined again.
 
 ## What is saved

@@ -30,6 +30,38 @@ function ns:InitDB()
     if not ({auto=true,SAY=true,PARTY=true,RAID=true})[self.db.channel] then self.db.channel="auto" end
     self.db.minDuration = math.max(60,math.min(1800,self.db.minDuration))
     self.db.promptSeconds = math.max(5,math.min(30,self.db.promptSeconds))
+    self.db.nudgeX = math.max(-60,math.min(60,self.db.nudgeX))
+    self.db.nudgeY = math.max(-60,math.min(60,self.db.nudgeY))
+end
+-- Medallion centre, offset from the minimap's centre, on the year arc's circle.
+function ns:Placement(minimapWidth)
+    local m=self.medallion
+    local r,a=m.radius*minimapWidth/2,math.rad(m.angle)
+    local db=self.db or {}   -- laid out once at load, before saved variables exist
+    return r*math.cos(a)+(db.nudgeX or 0), r*math.sin(a)+(db.nudgeY or 0)
+end
+-- Unanswered encounters other than the one on screen.
+function ns:Waiting(shown)
+    self:Prune()
+    local n=0
+    for _,e in ipairs(self.history) do
+        if e.status=="new" and e~=shown and not e.demo then n=n+1 end
+    end
+    return n
+end
+-- Automatic arrivals stay quiet in combat and inside dungeons and raids.
+function ns:PopupAllowed()
+    if InCombatLockdown and InCombatLockdown() then return false end
+    if IsInInstance then
+        local _,kind=IsInInstance()
+        if kind=="party" or kind=="raid" then return false end
+    end
+    return true
+end
+function ns.ParseNudge(msg)
+    local x,y=tostring(msg or ""):match("^nudge%s+(%-?%d+)%s+(%-?%d+)$")
+    if not x then return nil end
+    return math.max(-60,math.min(60,tonumber(x))), math.max(-60,math.min(60,tonumber(y)))
 end
 function ns:Prune()
     local now = GetTime()

@@ -66,45 +66,10 @@ local function age(e)
     local s=math.max(0,math.floor(GetTime()-e.at))
     return s<60 and (s.."s ago") or (math.floor(s/60).."m ago")
 end
-local feedback
 function ns:ShowFeedback(msg)
     if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffc5a76aEncounters:|r "..msg) end
 end
-local prompt=panel("Prompt",340,154,"RIGHT",-75,40,"A passing kindness","A moment worth acknowledging")
-local icon=prompt:CreateTexture(nil,"ARTWORK"); icon:SetSize(40,40); icon:SetPoint("TOPLEFT",18,-64)
-local name=text(prompt,"GameFontNormal","",pale); name:SetPoint("TOPLEFT",68,-64)
-name:SetWidth(248); name:SetJustifyH("LEFT"); name:SetWordWrap(false)
-local spell=text(prompt,"GameFontHighlightSmall","",muted); spell:SetPoint("TOPLEFT",68,-83)
-spell:SetWidth(248); spell:SetJustifyH("LEFT"); spell:SetWordWrap(false)
-local timer=prompt:CreateTexture(nil,"ARTWORK"); timer:SetColorTexture(.70,.51,.25,.85); timer:SetSize(306,2); timer:SetPoint("BOTTOMLEFT",17,8)
 local journal,dialogue,settings
-local function respond(entry, action)
-    local ok,msg=ns:Respond(entry,action)
-    ns:Feedback(msg)
-    if ok and prompt.entry==entry then prompt:Hide(); prompt.entry=nil end
-    if journal and journal:IsShown() then ns:RefreshJournal() end
-end
-for i,item in ipairs({{"Thank","THANK"},{"Bow","BOW"},{"Whisper","whisper"},{"Pass","dismiss"}}) do
-    local b=button(prompt,item[1],74,24,function() respond(prompt.entry,item[2]) end)
-    b:SetPoint("BOTTOMLEFT",17+(i-1)*77,18)
-end
-function ns:ShowEncounter(e)
-    if not e or self.InCombat() then return end
-    prompt.entry=e; prompt.untilTime=GetTime()+self.db.promptSeconds
-    name:SetText(e.demo and ("[Preview] "..e.name) or ns.SafeText(e.name))
-    spell:SetText(e.spell); icon:SetTexture(e.icon or "Interface\\Icons\\Spell_Holy_WordFortitude")
-    timer:SetWidth(306); prompt:SetAlpha(1); prompt:Show()
-end
-function ns:OnEncounter(e)
-    if not prompt:IsShown() then self:ShowEncounter(e) end
-    if journal and journal:IsShown() then self:RefreshJournal() end
-end
-prompt:SetScript("OnUpdate",function(f)
-    local left=f.untilTime-GetTime()
-    if left<=0 then f:Hide(); f.entry=nil; return end
-    timer:SetWidth(math.max(1,306*left/ns.db.promptSeconds))
-    f:SetAlpha(math.min(1,left/1.5))
-end)
 -- Dialogue compass. Choosing a phrase previews it; a separate click sends it.
 dialogue=panel("Dialogue",356,342,"CENTER",0,50,"Dialogue compass","Choose your words, then speak.")
 local selected
@@ -249,7 +214,7 @@ function ImmerseMeEncounters_ShowRecent()
     local e=ns:Latest(); if e then ns:ShowEncounter(e) else ns:Feedback("No unanswered encounters.") end
 end
 function ns:OnCombat()
-    prompt:Hide(); prompt.entry=nil; dialogue:Hide(); journal:Hide(); settings:Hide()
+    ns:HideMedallion(); dialogue:Hide(); journal:Hide(); settings:Hide()
 end
 SLASH_IMMERSEMEENCOUNTERS1="/ime"
 SLASH_IMMERSEMEENCOUNTERS2="/encounters"
@@ -263,10 +228,16 @@ SlashCmdList.IMMERSEMEENCOUNTERS=function(msg)
         local e=ns:Record("Aeloria","Power Word: Fortitude",nil,true); ns:ShowEncounter(e)
     elseif msg=="status" then ns:Status()
     elseif msg=="debug" then ns.debug=not ns.debug; ns:Feedback("Buff diagnostics "..(ns.debug and "ON" or "OFF"))
+    elseif msg:match("^nudge") then
+        local x,y=ns.ParseNudge(msg)
+        if not x then ns:Feedback("Usage: /ime nudge <x> <y> (-60 to 60; 0 0 resets)"); return end
+        ns.db.nudgeX,ns.db.nudgeY=x,y; ns:LayoutMedallion()
+        ns:Feedback(("Medallion moved to %d, %d."):format(x,y))
     elseif msg=="reset" then
-        ns.db.positions={}; ns:Feedback("Positions reset after /reload.")
+        ns.db.positions={}; ns.db.nudgeX,ns.db.nudgeY=0,0; ns:LayoutMedallion()
+        ns:Feedback("Medallion back in place; panel positions reset after /reload.")
     elseif msg=="help" then
-        ns:Feedback("/ime - dialogue | /ime journal | /ime reply | /ime settings | /ime demo | /ime status | /ime debug | /ime reset")
+        ns:Feedback("/ime - dialogue | /ime journal | /ime reply | /ime settings | /ime demo | /ime status | /ime debug | /ime nudge <x> <y> | /ime reset")
     elseif msg=="" then ImmerseMeEncounters_ToggleDialogue()
     else ns:Feedback("Unknown command. Try /ime help.") end
 end
