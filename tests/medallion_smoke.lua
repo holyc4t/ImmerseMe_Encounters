@@ -105,3 +105,14 @@ test("medallion: combat mid-hover hides everything and nothing comes back by its
 	eq(m:IsShown(), false, "hidden"); eq(rawget(m, "entry"), nil, "cleared")
 	env.combat = false; env.tick(5); eq(m:IsShown(), false, "not back after combat")
 end)
+
+test("medallion: /ime nudge moves it and /ime reset puts it back", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local x0 = m.point[4]
+	SlashCmdList.IMMERSEMEENCOUNTERS("nudge 10 -4")
+	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 10, -4 }, "saved")
+	ok(math.abs(m.point[4] - x0 - 10) < 0.01, "moved now, no reload")
+	SlashCmdList.IMMERSEMEENCOUNTERS("reset")
+	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 0, 0 }, "reset")
+end)

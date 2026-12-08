@@ -12,15 +12,18 @@ targets or casts on its own.
 
 ## What it does
 
-- **A passing kindness.** A lasting buff from another player brings up a small prompt: **Thank**,
-  **Bow**, **Whisper** or **Pass**. Close it or let it fade and the encounter waits in the journal.
+- **A passing kindness.** When another player gives you a lasting buff, a small medallion with the
+  spell's icon appears at the bottom-left of your minimap and unfurls a ribbon with their name.
+  Hover it to **Thank**, **Bow**, **Whisper** or **Pass**. Let it fade and the encounter waits in the
+  journal.
 - **Dialogue compass.** Greet, Ready, Thanks, Farewell, Rest, Mana, Wait and Help. Pick a phrase,
   read it, click **Speak**. It goes to raid, party or say depending on your group, or to the channel
   you choose.
 - **Four character tones**: Natural, The Noble, The Wanderer and The Reserved. Rewrite any phrase in
   the settings.
 - **Encounter journal** for the current session: the last 20 encounters from the past 15 minutes.
-- **Quiet in combat.** Prompts and outgoing messages wait until the fight is over.
+- **Quiet when it matters.** Nothing pops up in combat or inside dungeons and raids (encounters still
+  go to the journal), and no message is sent during a fight.
 - **Safe preview**: `/ime demo` shows a made-up encounter; nothing is sent.
 
 ## Install
@@ -39,7 +42,8 @@ targets or casts on its own.
 | `/ime journal` | Open the session's encounter journal |
 | `/ime settings` | Prompts, tone and your own phrases |
 | `/ime demo` | Preview a made-up encounter; nothing is sent |
-| `/ime reset` | Reset panel positions (then `/reload`) |
+| `/ime nudge <x> <y>` | Shift the medallion by a few pixels if your minimap layout needs it |
+| `/ime reset` | Put the medallion back and reset panel positions (then `/reload`) |
 | `/ime help` | Every other command |
 
 `/encounters` works too. Under *Options > Keybindings > ImmerseMe: Encounters* you can bind keys to
