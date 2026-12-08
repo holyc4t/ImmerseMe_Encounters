@@ -5,7 +5,7 @@ project's Description (Markdown).
   Summary (max 125 characters):
     Answer a stranger's kindness in character: thank, bow or whisper, plus a one-click dialogue compass for your party.
   Main category: Roleplay        License: MIT
-  Avatar: docs/images/avatar.png (512x512)  (not made yet: docs/images/icon.png is only 64x64)
+  Avatar: docs/images/avatar.png (512x512)
   Gallery: (screenshots not taken yet)
   Source: https://github.com/holyc4t/ImmerseMe_Encounters
   Issues: https://github.com/holyc4t/ImmerseMe_Encounters/issues

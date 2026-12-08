@@ -49,10 +49,12 @@ Bindings.xml               optional key bindings (Options > Keybindings)
 Data.lua                   settings defaults, tones, dialogue phrases, whispers (safe to edit)
 Core.lua                   buff detection, journal, chat sending (pure logic, no frames)
 UI.lua                     prompt, dialogue compass, journal, settings, slash commands
-Media/                     textures (TGA)
+Media/                     textures (TGA): icon.tga is generated, compass.tga is hand-made
+tools/make_icons.py        generates Media/icon.tga (and docs/images/icon.png)
+tools/make_avatar.py       renders the icon at 512 px: docs/images/avatar.png (CurseForge)
 tests/                     lua tests/run.lua
 docs/                      documentation
 ```
 
-Every file is plain Lua 5.1. Only the addon files go into the release zip; `docs/`, `tests/` and
-`.github/` stay out (see `.gitattributes`).
+Every file is plain Lua 5.1 (the addon) or plain Python 3 (the tools). Only the addon files go
+into the release zip; `docs/`, `tools/`, `tests/` and `.github/` stay out (see `.gitattributes`).
