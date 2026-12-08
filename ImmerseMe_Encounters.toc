@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: ImmerseMe: Encounters
+## Notes: Meaningful encounters, quiet gestures and in-character party dialogue.
+## Author: holyc4t
+## Version: 0.1.1
+## IconTexture: Interface\AddOns\ImmerseMe_Encounters\Media\icon
+## X-Category: Roleplay
+## X-Suite: ImmerseMe
+## SavedVariablesPerCharacter: ImmerseMeEncountersDB
+
+Data.lua
+Core.lua
+UI.lua
+
+
