@@ -14,7 +14,7 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	eq(m.verb.value, "blessed you", "says why it appeared")
 	ok(tostring(m.icon.texture):find("medallion_emblem$"), "the Encounters emblem, not the spell icon")
 	eq(m.point[2], Minimap, "anchored to the minimap")
-	eq(m.scale, 1.25, "a little bigger than 1:1")
+	eq(m.scale, 1.15, "a little bigger than 1:1")
 	local px, py = env.ns:Placement(Minimap:GetWidth())
 	ok(math.abs(m.point[4] * m.scale - px) < 0.01 and math.abs(m.point[5] * m.scale - py) < 0.01, "offsets compensate the scale")
 	local full = 6 * 7 + 4 + 6 * 11 + 34 -- name + gap + "blessed you" + padding (notch, ring)
@@ -172,4 +172,17 @@ test("review: previews are not counted as waiting encounters", function()
 	env.ns:HideMedallion()
 	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1")
 	eq(m.count:IsShown(), false, "no phantom count")
+end)
+
+test("medallion: pointing at a button keeps the main tooltip, no extra hint", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Power Word: Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.hover(m, true)
+	for _, w in ipairs(env.widgets) do
+		if w.kind == "Button" and w.action == "whisper" then env.hover(w, true); env.hover(w, false) end
+	end
+	ok(GameTooltip.owner == m, "still the medallion tooltip")
+	ok(not table.concat(GameTooltip.lines, "|"):find("your thanks"), "no button hint")
+	ok(not table.concat(GameTooltip.lines, "|"):find("x to pass"), "no hint line")
 end)

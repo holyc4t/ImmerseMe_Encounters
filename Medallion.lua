@@ -88,10 +88,10 @@ buttons:Hide()
 
 -- Worded buttons in the ribbon's own colours: gold words, ivory on hover; "x" (Pass) in linen.
 local ACTIONS = {
-    { action = "THANK", label = "Thank", tip = "Thank %s with a /thank", color = GOLD },
-    { action = "BOW", label = "Bow", tip = "Bow to %s", color = GOLD },
-    { action = "whisper", label = "Whisper", tip = "Whisper %s your thanks", color = GOLD },
-    { action = "dismiss", label = "x", tip = "Pass: answer nothing", color = LINEN },
+    { action = "THANK", label = "Thank", color = GOLD },
+    { action = "BOW", label = "Bow", color = GOLD },
+    { action = "whisper", label = "Whisper", color = GOLD },
+    { action = "dismiss", label = "x", color = LINEN },
 }
 local respond, showTooltip   -- defined below
 -- Full text width. A FontString with a set width reports at most that width, so measure unbounded.
@@ -110,18 +110,9 @@ for i, a in ipairs(ACTIONS) do
     b.text:SetText(a.label)
     b.text:SetTextColor(a.color[1], a.color[2], a.color[3])
     b.text:SetShadowOffset(1, -1)
-    b:SetScript("OnEnter", function(self)
-        self.text:SetTextColor(IVORY[1], IVORY[2], IVORY[3])
-        if GameTooltip and f.entry then
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:AddLine(a.tip:format(ns.SafeText(f.entry.name)), 1, .82, 0)
-            GameTooltip:Show()
-        end
-    end)
-    b:SetScript("OnLeave", function(self)
-        self.text:SetTextColor(a.color[1], a.color[2], a.color[3])
-        if f.hovered then showTooltip() elseif GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-    end)
+    -- The words say what they do; the medallion's own tooltip stays up while pointing at them.
+    b:SetScript("OnEnter", function(self) self.text:SetTextColor(IVORY[1], IVORY[2], IVORY[3]) end)
+    b:SetScript("OnLeave", function(self) self.text:SetTextColor(a.color[1], a.color[2], a.color[3]) end)
     b:SetScript("OnClick", function() respond(a.action) end)
     list[i] = b
 end
@@ -186,7 +177,6 @@ function showTooltip()
     GameTooltip:AddDoubleLine("Blessing", spell, .5, .5, .5, 1, 1, 1)
     if e.demo then GameTooltip:AddLine("Preview: nothing is sent.", .5, .5, .5) end
     if f.error then GameTooltip:AddLine(f.error, IVORY[1], IVORY[2], IVORY[3], true) end
-    GameTooltip:AddLine("Thank, Bow or Whisper; x to pass.", .5, .5, .5)
     GameTooltip:Show()
 end
 

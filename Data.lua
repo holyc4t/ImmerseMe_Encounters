@@ -7,7 +7,7 @@ ns.defaults = {
 -- The encounter medallion at the left end of the minimap's lower edge (the Seasons year arc's
 -- circle, which starts at 240 degrees). Angle in degrees, 0 = east, counter-clockwise; radius
 -- x the minimap's radius; sizes in pixels; times in seconds.
-ns.medallion = { angle = 236, radius = 1.36, scale = 1.25, size = 30, ribbonHeight = 22, ribbonMax = 180,
+ns.medallion = { angle = 236, radius = 1.36, scale = 1.15, size = 30, ribbonHeight = 22, ribbonMax = 180,
     unfurl = 0.6, fold = 0.4, answeredHold = 2, fadeOut = 1.5 }
 ns.answered = { THANK = "Thanked", BOW = "Bowed", whisper = "Whispered" }
 ns.tones = { "natural", "noble", "wanderer", "reserved" }
