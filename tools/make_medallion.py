@@ -2,12 +2,16 @@
 
 Pure Python 3, no dependencies.  Re-run after tweaking:
 
-    py tools/make_medallion.py      # Media/medallion_ring.tga and Media/ribbon_tail.tga
+    py tools/make_medallion.py      # Media/medallion_emblem.tga, medallion_ring.tga, ribbon_tail.tga
 
-medallion_ring (64x64, drawn at 40x40): an opaque annulus that frames the round spell icon, a
+medallion_ring (64x64, drawn at 40x40): an opaque annulus that frames the round emblem, a
 weathered bronze band on a dark backing, and four antique-gold compass ticks at N/E/S/W echoing
-the Encounters emblem. The centre and the outside are transparent. The annulus is wide enough to
-hide the corners of the square spell icon (24 px at the 40 px draw size).
+the Encounters emblem. The centre and the outside are transparent. The emblem disc (24 px at the
+40 px draw size) tucks under the annulus.
+
+medallion_emblem (128x128, drawn at 24x24 inside the ring): the Encounters emblem from the addon
+icon (two speech bubbles answering each other) on its dusk sky, as a round disc. The medallion
+always shows this, so it reads as "Encounters" at a glance; the buff's own icon is in the tooltip.
 
 ribbon_tail (32x32, drawn at 11x22): the swallowtail end of the name ribbon, leather with a bronze
 edge along the notch and the top and bottom rows. The notch itself is transparent.
@@ -21,7 +25,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from make_icons import Canvas, mix  # noqa: E402
+from make_icons import (Canvas, mix, circle, circle_sdf, vgrad, encounters_emblem,  # noqa: E402
+                        SKY_TOP, SKY_BOTTOM)
 
 
 def rgb(hexstr):
@@ -79,7 +84,16 @@ def ribbon_tail():
     c.save("ribbon_tail")
 
 
+def medallion_emblem():
+    c = Canvas()                                                   # 128 px, shapes on the 64 grid
+    c.fill(circle(32, 32, 31.5), vgrad(SKY_TOP, SKY_BOTTOM, 2, 62))
+    encounters_emblem(c)
+    c.glow(*circle_sdf(25, 20, 7), (1.0, 1.0, 1.0), 0.10, 18)    # glassy highlight
+    c.save("medallion_emblem")
+
+
 if __name__ == "__main__":
+    medallion_emblem()
     medallion_ring()
     ribbon_tail()
-    print("medallion_ring.tga, ribbon_tail.tga")
+    print("medallion_emblem.tga, medallion_ring.tga, ribbon_tail.tga")

@@ -11,10 +11,15 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	local e = env.ns:Record("Aeloria", "Power Word: Fortitude", 135987, false, "Player-1-1")
 	eq(m:IsShown(), true, "shown"); eq(m.entry, e, "this entry")
 	eq(m.name.value, "Aeloria", "name on the ribbon")
-	eq(m.icon.texture, 135987, "spell icon")
+	eq(m.verb.value, "blessed you", "says why it appeared")
+	ok(tostring(m.icon.texture):find("medallion_emblem$"), "the Encounters emblem, not the spell icon")
 	eq(m.point[2], Minimap, "anchored to the minimap")
-	env.tick(0.3); ok(m.ribbon.width > 0 and m.ribbon.width < 6 * 7 + 26, "unfurling")
-	env.tick(0.6); eq(m.ribbon.width, 6 * 7 + 26, "fully open: name width + 26 px padding")
+	local full = 6 * 7 + 4 + 6 * 11 + 26 -- name + gap + "blessed you" + padding
+	env.tick(0.3); ok(m.ribbon.width > 0 and m.ribbon.width < full, "unfurling")
+	env.tick(0.6); eq(m.ribbon.width, full, "fully open")
+	env.hover(m, true)
+	ok(table.concat(GameTooltip.lines, "|"):find("|T135987:", 1, true), "spell icon in the tooltip")
+	env.hover(m, false)
 	env.tick(14); eq(m:IsShown(), false, "faded after promptSeconds")
 	eq(e.status, "new", "still answerable"); eq(#env.sent, 0, "nothing sent")
 end)
@@ -115,4 +120,19 @@ test("medallion: /ime nudge moves it and /ime reset puts it back", function()
 	ok(math.abs(m.point[4] - x0 - 10) < 0.01, "moved now, no reload")
 	SlashCmdList.IMMERSEMEENCOUNTERS("reset")
 	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 0, 0 }, "reset")
+end)
+
+test("medallion: hover shows worded buttons; a preview is marked in the tooltip only", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); env.tick(1)
+	eq(m.name.value, "Aeloria", "plain name on the ribbon")
+	env.hover(m, true)
+	local labels = {}
+	for _, w in ipairs(env.widgets) do
+		if w.kind == "Button" and w.action and rawget(w, "text") then labels[#labels + 1] = w.text.value end
+	end
+	eq(labels, { "Thank", "Bow", "Whisper", "x" }, "words, not spell icons")
+	ok(table.concat(GameTooltip.lines, "|"):find("Preview"), "preview noted in the tooltip")
+	ok(m.ribbon.width >= m.buttonsWidth + 26, "ribbon widens to fit the buttons")
 end)

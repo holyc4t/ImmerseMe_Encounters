@@ -12,10 +12,10 @@ targets or casts on its own.
 
 ## What it does
 
-- **A passing kindness.** When another player gives you a lasting buff, a small medallion with the
-  spell's icon appears at the bottom-left of your minimap and unfurls a ribbon with their name.
-  Hover it to **Thank**, **Bow**, **Whisper** or **Pass**. Let it fade and the encounter waits in the
-  journal.
+- **A passing kindness.** When another player gives you a lasting buff, a small medallion appears at
+  the bottom-left of your minimap and unfurls a ribbon: *Aeloria blessed you*. Hover it to **Thank**,
+  **Bow**, **Whisper** or pass (**x**); the tooltip names the spell. Let it fade and the encounter
+  waits in the journal.
 - **Dialogue compass.** Greet, Ready, Thanks, Farewell, Rest, Mana, Wait and Help. Pick a phrase,
   read it, click **Speak**. It goes to raid, party or say depending on your group, or to the channel
   you choose.
