@@ -403,6 +403,11 @@ local function spellUsable(name)
     local ok,_,noMana=pcall(fn,name)
     return not (ok and noMana==true)
 end
+function ns.SpellID(name)
+    if not (C_Spell and C_Spell.GetSpellInfo) then return end
+    local ok,info=pcall(C_Spell.GetSpellInfo,name)
+    return ok and type(info)=="table" and clean(info.spellID,"number") or nil
+end
 function ns.SpellName(id)
     if C_Spell and C_Spell.GetSpellName then
         local ok,n=pcall(C_Spell.GetSpellName,id)

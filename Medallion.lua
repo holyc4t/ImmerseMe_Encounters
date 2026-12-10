@@ -354,7 +354,9 @@ local function rowTooltip(owner)
     local p, e = f.pick, f.entry
     if not p or not e or f.returnDone or not GameTooltip then return end
     anchorTooltip(owner)
-    GameTooltip:AddLine(p.spell, GOLD[1], GOLD[2], GOLD[3])
+    local id = ns.SpellID(p.spell)
+    if id and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(id)
+    else GameTooltip:AddLine(p.spell, GOLD[1], GOLD[2], GOLD[3]) end
     local class = e.demo and "MAGE" or e.class or ""
     GameTooltip:AddLine(class:sub(1, 1) .. class:sub(2):lower() .. " · " .. p.why, .5, .5, .5)
     if not f.rowUsable then GameTooltip:AddLine("Not enough mana.", IVORY[1], IVORY[2], IVORY[3]) end
@@ -432,7 +434,8 @@ secure:SetScript("OnLeave", function() f.rowLeave() end)
 -- Runs after the secure action: remember what was cast, so the landed spell can be matched.
 secure:HookScript("OnClick", function(_, button, down)
     trace(("clicked %s %s, type %s"):format(tostring(button), down and "down" or "up", tostring(secure:GetAttribute("type"))))
-    if f.pick and f.entry then ns.pendingReturn = { entry = f.entry, spell = f.pick.spell, at = GetTime() } end
+    -- A key binding clicks even a hidden, unarmed button: only an armed click is a return.
+    if f.pick and f.entry and secure:GetAttribute("type") then ns.pendingReturn = { entry = f.entry, spell = f.pick.spell, at = GetTime() } end
 end)
 
 -- "target" when the giver is your target. Only that token is stable until the click (and it is
@@ -511,8 +514,11 @@ function respond(action)
     answer:SetWidth(math.max(1, f.target - PAD))
     answer:Show()
     f:SetAlpha(1)
-    -- The return still waits: keep counting down on the toast's own timer.
-    if f.pick and not f.returnDone then return end
+    -- The return still waits: keep counting down on the toast's own timer, paused while pointed at.
+    if f.pick and not f.returnDone then
+        if pointerOver() then setHover(true) end
+        return
+    end
     edges(SAGE)
     f.state, f.t = "answered", 0
 end
@@ -565,7 +571,7 @@ function ns:ShowEncounter(e)
     f:SetAlpha(1)
     self:RefreshMedallionCount()
     f:Show()
-    self:ArmReturn()
+    self:DisarmReturn()   -- armed once the ribbon is fully open (states.arriving)
 end
 
 -- The return landed (Core's UNIT_SPELLCAST_SUCCEEDED): the row says so; with the top already
@@ -623,7 +629,7 @@ function states.arriving(dt)
     disc:SetAlpha(math.min(1, f.t / FADE_IN))
     local p = math.max(0, math.min(1, (f.t - FADE_IN) / M.unfurl))
     setWidth(f.target * ease(p))
-    if p >= 1 then f.state = "open" end
+    if p >= 1 then f.state = "open"; ns:ArmReturn() end
 end
 function states.open(dt)
     if f.hovered or f.unlocked then f.untilTime = f.untilTime + dt end
@@ -637,6 +643,7 @@ function states.answered(dt)
     if f.t >= M.answeredHold then f.state, f.t = "folding", 0 end
 end
 function states.folding(dt)
+    if secure:IsShown() then ns:DisarmReturn() end   -- nothing clickable under a closing ribbon
     f.t = f.t + dt
     local p = math.min(1, f.t / M.fold)
     setWidth(f.target * (1 - p))
