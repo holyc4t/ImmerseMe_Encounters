@@ -21,6 +21,8 @@ targets or casts on its own.
   *Return Kings*, or whichever of your buffs suits the giver's class (Wisdom for a mage, never
   Might). One click casts it on them, even a stranger you haven't targeted. Your target comes right
   back. Thanking leaves the row up, so you can do both. Hover it to see why that buff was picked.
+  If they've wandered out of reach, the row tells you, so you can step closer and try again. The
+  toast, the journal and the cast all use both of a character's names.
 - **Dialogue compass.** Greet, Ready, Thanks, Farewell, Rest, Mana, Wait and Help. Pick a phrase,
   read it, click **Speak**. It goes to raid, party or say depending on your group, or to the channel
   you choose.
