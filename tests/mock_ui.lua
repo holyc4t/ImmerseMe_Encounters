@@ -73,6 +73,11 @@ return function(files)
 	function UnitGUID(u) return env.units[u] end
 	function UnitIsVisible(u) return env.units[u] ~= nil and not env.invisible end
 	UnitTokenFromGUID, GetPlayerInfoByGUID, UnitNameFromGUID, IsGUIDInGroup = nil, nil, nil, nil
+	-- The player's class and spellbook: env.myClass ("PALADIN"), env.spells[name] = true, env.noMana.
+	env.spells = {}
+	function UnitClass() return env.myClass, env.myClass end
+	function GetSpellInfo(s) if env.spells[s] then return s end end
+	function IsUsableSpell(s) return env.spells[s] == true and not env.noMana, env.noMana == true end
 	C_UnitAuras = { GetAuraDataByIndex = function() end }
 	C_ChatInfo = {
 		InChatMessagingLockdown = function() return false end,

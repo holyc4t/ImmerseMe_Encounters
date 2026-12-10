@@ -31,6 +31,7 @@ f:EnableMouse(true)
 f:Hide()
 f.hovered, f.width, f.target, f.t, f.error, f.ribbonHeight = false, 0, 0, 0, false, M.ribbonHeight
 f.unlocked = false
+f.pick, f.rowUsable, f.answeredTop, f.returnDone = false, false, false, false
 
 -- The ribbon sits below the medallion's art, so it is a child at a lower level than `disc`.
 local ribbon = CreateFrame("Frame", nil, f)
@@ -171,6 +172,65 @@ close:SetScript("OnLeave", function() paintClose(false) end)
 close:SetScript("OnClick", function() respond("dismiss") end)
 
 f.close = close
+
+-- Return the blessing: a fourth row under a thin rule, "[icon] Return Kings", shown only when the
+-- player knows a buff that fits the giver. It finishes on its own: thanking leaves it up, and
+-- casting turns it into "✓ Blessed Aeloria". The secure button that casts lies over it.
+local ROW, ICON = M.returnRow, 14
+local returnRow = CreateFrame("Button", nil, ribbon)
+returnRow:SetHeight(ROW - 6)
+returnRow:Hide()
+returnRow.usable = true
+local rule = returnRow:CreateTexture(nil, "BORDER")
+rule:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], .8)
+rule:SetHeight(1)
+rule:SetPoint("BOTTOMLEFT", returnRow, "TOPLEFT", 0, 3)
+rule:SetPoint("BOTTOMRIGHT", returnRow, "TOPRIGHT", 0, 3)
+local rowIcon = returnRow:CreateTexture(nil, "ARTWORK")
+rowIcon:SetSize(ICON, ICON)
+rowIcon:SetPoint("LEFT")
+local rowText = returnRow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+rowText:SetJustifyH("LEFT")
+rowText:SetWordWrap(false)
+rowText:SetShadowOffset(1, -1)
+returnRow.rule, returnRow.icon, returnRow.text = rule, rowIcon, rowText
+f.returnRow = returnRow
+
+local function myClass() return UnitClass and select(2, UnitClass("player")) end
+local function rowWidth()
+    return measure(rowText) + (rowIcon:IsShown() and ICON + 4 or 0)
+end
+-- Draws the row for f.pick: the offer (gold; linen when there is no mana) or, once cast, the
+-- sage "✓ Blessed Aeloria" in the player's class verb.
+local function paintRow()
+    local p = f.pick
+    if not p then returnRow:Hide(); return end
+    rowText:ClearAllPoints()
+    if f.returnDone then
+        rowIcon:Hide()
+        rowText:SetPoint("LEFT")
+        rowText:SetText(CHECK .. (ns.returnVerb[myClass()] or "Blessed") .. " " .. ns.SafeText(f.entry.name))
+        rowText:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
+    else
+        local tex = GetSpellTexture and GetSpellTexture(p.spell)
+        rowIcon:SetTexture(tex)
+        rowIcon:SetShown(tex ~= nil)
+        if rowIcon.SetDesaturated then rowIcon:SetDesaturated(not f.rowUsable) end
+        rowText:SetPoint("LEFT", tex and ICON + 4 or 0, 0)
+        rowText:SetText("Return " .. p.short)
+        local c = f.rowUsable and GOLD or LINEN
+        rowText:SetTextColor(c[1], c[2], c[3])
+    end
+    returnRow.usable = f.rowUsable
+    returnRow:Show()
+end
+-- With the row up, the answer buttons sit one row higher.
+local function anchorRows()
+    buttons:ClearAllPoints()
+    buttons:SetPoint("BOTTOMLEFT", f.inset, BUTTONS_Y + (f.pick and ROW or 0))
+    returnRow:ClearAllPoints()
+    returnRow:SetPoint("BOTTOMLEFT", f.inset, 6)
+end
 f.ribbon, f.tail, f.name, f.verb, f.spell, f.timer, f.icon, f.ring, f.count, f.disc, f.buttons =
     ribbon, tail, name, verb, spell, timer, icon, ring, count, disc, buttons
 
@@ -196,7 +256,7 @@ local function applyDirection(dir)
     name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, NAME_Y)
     spell:ClearAllPoints(); spell:SetPoint("TOPLEFT", f.inset, SPELL_Y)
     timer:ClearAllPoints(); timer:SetPoint("BOTTOMLEFT", f.inset, 3)
-    buttons:ClearAllPoints(); buttons:SetPoint("BOTTOMLEFT", f.inset, BUTTONS_Y)
+    anchorRows()
     -- The × sits level with the name, just inside the text area's right edge.
     close:ClearAllPoints()
     close:SetPoint("TOPRIGHT", ribbon, "TOPRIGHT", -((right and TAIL + AIR or INSET) - 6), -6)
@@ -208,7 +268,7 @@ local function setWidth(w)
     f.width = w
     ribbon:SetWidth(math.max(1, w))
     local a = math.max(0, math.min(1, (w - PAD) / 20 + 1))
-    name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a); close:SetAlpha(a)
+    name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a); close:SetAlpha(a); returnRow:SetAlpha(a)
     -- Mouse area: the medallion plus the ribbon beside it (the ribbon is taller than the disc).
     local over, reach = math.max(0, (f.ribbonHeight - M.size) / 2), math.max(0, w - TUCK)
     if f.SetHitRectInsets then
@@ -265,19 +325,36 @@ f.edges = edges
 local function ownsTooltip()
     if not GameTooltip then return false end
     if GameTooltip:IsOwned(f) then return true end
-    if GameTooltip:IsOwned(close) then return true end
+    if GameTooltip:IsOwned(close) or GameTooltip:IsOwned(returnRow) then return true end
+    if ns.returnButton and GameTooltip:IsOwned(ns.returnButton) then return true end
     for _, b in ipairs(list) do if GameTooltip:IsOwned(b) then return true end end
     return false
+end
+
+-- Above the ribbon, pinned at its medallion end and growing away from the tracker.
+local function anchorTooltip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    if f.dir == 1 then GameTooltip:SetPoint("BOTTOMLEFT", ribbon, "TOPLEFT", 0, 4)
+    else GameTooltip:SetPoint("BOTTOMRIGHT", ribbon, "TOPRIGHT", 0, 4) end
+end
+-- The return row's tooltip: the spell, and why it suits the giver ("Mage · uses mana").
+local function rowTooltip(owner)
+    local p, e = f.pick, f.entry
+    if not p or not e or f.returnDone or not GameTooltip then return end
+    anchorTooltip(owner)
+    GameTooltip:AddLine(p.spell, GOLD[1], GOLD[2], GOLD[3])
+    local class = e.demo and "MAGE" or e.class or ""
+    GameTooltip:AddLine(class:sub(1, 1) .. class:sub(2):lower() .. " · " .. p.why, .5, .5, .5)
+    if not f.rowUsable then GameTooltip:AddLine("Not enough mana.", IVORY[1], IVORY[2], IVORY[3]) end
+    if e.demo then GameTooltip:AddLine("Preview: nothing is cast.", .5, .5, .5) end
+    GameTooltip:Show()
 end
 
 function showTooltip()
     local e = f.entry
     if not e or not GameTooltip then return end
-    -- Above the ribbon, pinned at its medallion end and growing away from the tracker.
-    GameTooltip:SetOwner(f, "ANCHOR_NONE")
-    GameTooltip:ClearAllPoints()
-    if f.dir == 1 then GameTooltip:SetPoint("BOTTOMLEFT", ribbon, "TOPLEFT", 0, 4)
-    else GameTooltip:SetPoint("BOTTOMRIGHT", ribbon, "TOPRIGHT", 0, 4) end
+    anchorTooltip(f)
     GameTooltip:AddLine("A passing kindness", 1, .82, 0)
     GameTooltip:AddDoubleLine("From", ns.SafeText(e.name), .5, .5, .5, 1, 1, 1)
     local s = e.icon and ("|T" .. e.icon .. ":14|t " .. e.spell) or e.spell
@@ -309,10 +386,27 @@ f:SetScript("OnMouseUp", function(_, button)
     if button == "RightButton" and (f.state == "open" or f.state == "arriving") then respond("dismiss") end
 end)
 f:SetScript("OnLeave", function() if not pointerOver() then setHover(false) end end)
+-- Pointing at the return row (or the secure button over it) pauses the toast like the rest of it,
+-- and explains the pick instead of the encounter.
+function f.rowEnter(owner)
+    setHover(true)
+    if f.hovered then rowTooltip(owner or returnRow) end
+end
+function f.rowLeave()
+    if pointerOver() then if f.hovered then showTooltip() end else setHover(false) end
+end
+returnRow:SetScript("OnEnter", function(self) f.rowEnter(self) end)
+returnRow:SetScript("OnLeave", function() f.rowLeave() end)
 
 function respond(action)
     local e = f.entry
     if not e then return end
+    if action == "dismiss" and f.answeredTop then
+        -- Already answered; only the return row was left. Passing just folds it away.
+        if ownsTooltip() then GameTooltip:Hide() end
+        f.hovered, f.state, f.t = false, "folding", 0
+        return
+    end
     local ok, msg = ns:Respond(e, action)
     ns:Feedback(msg)
     local journal = ImmerseMeEncounters_Journal
@@ -321,17 +415,23 @@ function respond(action)
     f.error, f.hovered = false, false
     if ownsTooltip() then GameTooltip:Hide() end
     if action == "dismiss" then f.state, f.t = "folding", 0; return end
-    -- One sage line: "Thanked Aeloria".
+    -- One sage line: "Thanked Aeloria". The return row, if any, stays below it.
     buttons:Hide(); spell:Hide(); verb:Hide(); close:Hide()
-    f.ribbonHeight = ANSWERED_HEIGHT; ribbon:SetHeight(ANSWERED_HEIGHT)
-    name:ClearAllPoints(); name:SetPoint("LEFT", f.inset, 0)
+    f.answeredTop = true
+    local rowOn = f.pick ~= false
+    f.ribbonHeight = ANSWERED_HEIGHT + (rowOn and ROW or 0); ribbon:SetHeight(f.ribbonHeight)
+    name:ClearAllPoints()
+    if rowOn then name:SetPoint("TOPLEFT", f.inset, -7) else name:SetPoint("LEFT", f.inset, 0) end
     name:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(e.name))
     name:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
-    edges(SAGE)
-    f.target = math.min(M.ribbonMax, measure(name) + PAD)
+    f.target = math.min(M.ribbonMax, math.max(measure(name), rowOn and rowWidth() or 0) + PAD)
     name:SetWidth(f.target - PAD + 8)
+    returnRow:SetWidth(math.max(1, f.target - PAD))
     setWidth(f.target)
     f:SetAlpha(1)
+    -- The return still waits: keep counting down on the toast's own timer.
+    if rowOn and not f.returnDone then return end
+    edges(SAGE)
     f.state, f.t = "answered", 0
 end
 
@@ -345,6 +445,9 @@ function ns:HideMedallion()
     f.entry, f.state, f.hovered, f.unlocked = nil, nil, false, false
     f:SetMovable(false)
     buttons:Hide()
+    if ns.DisarmReturn then ns:DisarmReturn() end
+    f.pick, f.answeredTop, f.returnDone = false, false, false
+    returnRow:Hide()
     if ownsTooltip() then GameTooltip:Hide() end
 end
 
@@ -355,7 +458,10 @@ function ns:ShowEncounter(e)
     f.entry, f.state, f.t, f.error, f.hovered = e, "arriving", 0, false, false
     edges(BRONZE)
     f.untilTime = GetTime() + self.db.promptSeconds   -- display time counts from arrival
-    f.ribbonHeight = M.ribbonHeight; ribbon:SetHeight(M.ribbonHeight)
+    f.answeredTop, f.returnDone = false, false
+    local pick, usable = self:ReturnFor(e)
+    f.pick, f.rowUsable = pick or false, usable == true
+    f.ribbonHeight = M.ribbonHeight + (f.pick and ROW or 0); ribbon:SetHeight(f.ribbonHeight)
     name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, NAME_Y)
     name:SetText(self.SafeText(e.name))
     name:SetTextColor(IVORY[1], IVORY[2], IVORY[3])
@@ -363,10 +469,13 @@ function ns:ShowEncounter(e)
     name:Show(); verb:Show(); spell:Show()
     layoutButtons()
     buttons:Show(); close:Show()
+    paintRow(); anchorRows()
     -- The widest line sets the width; a long name or spell is truncated to stay within ribbonMax.
     local room = M.ribbonMax - PAD
     local nameW, verbW, spellW = measure(name), measure(verb), measure(spell)
-    f.target = math.min(M.ribbonMax, math.max(nameW + VERB_GAP + verbW + CLOSE_ROOM, spellW, f.buttonsWidth) + PAD)
+    f.target = math.min(M.ribbonMax, math.max(nameW + VERB_GAP + verbW + CLOSE_ROOM, spellW, f.buttonsWidth,
+        f.pick and rowWidth() or 0) + PAD)
+    returnRow:SetWidth(math.max(1, f.target - PAD))
     name:SetWidth(math.max(1, math.min(nameW + 2, room - VERB_GAP - verbW - CLOSE_ROOM)))
     spell:SetWidth(math.max(1, math.min(spellW + 2, room)))
     setWidth(0)
@@ -374,6 +483,25 @@ function ns:ShowEncounter(e)
     f:SetAlpha(1)
     self:RefreshMedallionCount()
     f:Show()
+end
+
+-- The return landed (Core's UNIT_SPELLCAST_SUCCEEDED): the row says so; with the top already
+-- answered as well, the toast holds a moment and folds.
+function ns:OnReturned(e)
+    if f.entry ~= e or not f:IsShown() or not f.pick or f.returnDone then return end
+    f.returnDone = true
+    if self.DisarmReturn then self:DisarmReturn() end
+    if ownsTooltip() then GameTooltip:Hide() end
+    paintRow()
+    local need = math.min(M.ribbonMax, rowWidth() + PAD)
+    if need > f.target then
+        f.target = need
+        returnRow:SetWidth(f.target - PAD)
+        if f.state ~= "arriving" then setWidth(f.target) end
+    end
+    if f.answeredTop then edges(SAGE); f.state, f.t = "answered", 0 end
+    local journal = ImmerseMeEncounters_Journal
+    if journal and journal:IsShown() and self.RefreshJournal then self:RefreshJournal() end
 end
 
 -- An encounter was just recorded: show it if nothing else is up and it is a quiet moment.

@@ -7,9 +7,9 @@ ns.defaults = {
 -- screen. trackerGap: pixels between the tracker's edge and the medallion; trackerDrop: the
 -- medallion's centre below the tracker's top. fallbackX/Y: the medallion's centre from the screen's
 -- top-right corner when there is no tracker (where it starts by default). Sizes in pixels at 1:1;
--- times in seconds.
+-- times in seconds. returnRow: the extra height of the "Return Kings" row.
 ns.medallion = { trackerGap = 12, trackerDrop = 38, fallbackX = -328, fallbackY = -323, scale = 1.15, size = 30, ribbonHeight = 68, ribbonMax = 260,
-    unfurl = 0.6, fold = 0.4, answeredHold = 2, fadeOut = 1.5 }
+    unfurl = 0.6, fold = 0.4, answeredHold = 2, fadeOut = 1.5, returnRow = 24 }
 ns.answered = { THANK = "Thanked", BOW = "Bowed", whisper = "Whispered" }
 -- Returning a buff to the stranger who buffed you. Per your class, in order: the first one you
 -- know that fits the giver's class is offered. fits: "all" or a set of class tokens; short: the

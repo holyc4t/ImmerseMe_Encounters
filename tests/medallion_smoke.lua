@@ -323,3 +323,79 @@ test("toast: the tooltip grows away from the tracker, never over it", function()
 	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2"); env.tick(1); env.hover(m, true)
 	eq({ GameTooltip.point[1], GameTooltip.point[3] }, { "BOTTOMLEFT", "TOPLEFT" }, "pinned at the medallion end, growing right"); ok(GameTooltip.point[2] == m.ribbon, "pinned at the medallion end, growing right")
 end)
+
+-- Return the blessing: a fourth row when the player knows a buff that fits the giver.
+local function paladin(env, giver)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	GetPlayerInfoByGUID = function() return "Mage", giver or "MAGE" end
+	local e = env.ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	env.tick(1)
+	return ImmerseMeEncounters_Medallion, e
+end
+
+test("return row: shown under the buttons when a buff fits", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	eq(m.returnRow:IsShown(), true, "row shown")
+	ok(m.returnRow.text.value:find("Return Kings", 1, true), "label")
+	eq(m.ribbonHeight, 68 + 24, "one row taller")
+	ok(m.buttons.point[3] > 10, "buttons moved up for the row")
+	ok(m.ribbon.width >= 6 * #m.returnRow.text.value + 45, "wide enough for the row")
+end)
+
+test("return row: absent when nothing fits", function()
+	local env = MockUI(FILES)
+	env.myClass, env.spells = "MAGE", { ["Arcane Intellect"] = true }
+	GetPlayerInfoByGUID = function() return "Rogue", "ROGUE" end
+	env.ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1"); env.tick(1)
+	local m = ImmerseMeEncounters_Medallion
+	eq(m.returnRow:IsShown(), false, "no row"); eq(m.ribbonHeight, 68, "today's height")
+	eq(m.buttons.point[3], 10, "buttons where they were")
+end)
+
+test("return row: stays after Thank, fades on the normal timer", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	env.press("THANK")
+	ok(m.name.value:find("Thanked"), "top answered")
+	eq(m.buttons:IsShown(), false, "answers folded away")
+	eq(m.returnRow:IsShown(), true, "row stays")
+	env.tick(3); eq(m:IsShown(), true, "not folded after the hold")
+	env.tick(14); eq(m:IsShown(), false, "faded on the normal timer")
+end)
+
+test("return row: cast first, then Thank, folds", function()
+	local env = MockUI(FILES)
+	local m, e = paladin(env)
+	env.ns:OnReturned(e)
+	ok(m.returnRow.text.value:find("Blessed Aeloria", 1, true), "class verb")
+	eq(m.buttons:IsShown(), true, "Thank still there")
+	env.press("THANK")
+	env.tick(3); eq(m:IsShown(), false, "both done: folded")
+end)
+
+test("return row: right-click after Thank folds without an error", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	env.press("THANK")
+	m.scripts.OnMouseUp(m, "RightButton")
+	eq(m.error, false, "no error")
+	env.tick(1); eq(m:IsShown(), false, "folded")
+end)
+
+test("return row: greyed without mana", function()
+	local env = MockUI(FILES)
+	env.noMana = true
+	local m = paladin(env)
+	eq(m.returnRow:IsShown(), true, "shown"); eq(m.returnRow.usable, false, "greyed")
+end)
+
+test("return row: tooltip says why", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	m.mouse = true -- the row lies inside the toast's area
+	env.hover(m.returnRow, true)
+	local lines = table.concat(GameTooltip.lines, "|")
+	ok(lines:find("Blessing of Kings", 1, true), "spell"); ok(lines:find("Mage · helps every class", 1, true), "why")
+	env.tick(30); eq(m:IsShown(), true, "hovering the row pauses the timer")
+end)
