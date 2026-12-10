@@ -183,7 +183,7 @@ function ns:RefreshJournal()
         local e=self.history[(page-1)*4+i]
         row.entry=e
         if e then
-            row.who:SetText((e.demo and "[Preview] " or "")..ns.SafeText(e.name).."  -  "..age(e))
+            row.who:SetText((e.demo and "[Preview] " or "")..ns.SafeText(ns.FullName(e)).."  -  "..age(e))
             row.detail:SetText(e.spell.."  /  "..e.status..(e.returned and ("  /  "..ns:ReturnLabel(e.returned)) or ""))
             if e.status=="new" then row.open:Show() else row.open:Hide() end
             row:Show()

@@ -140,3 +140,42 @@ test("return: the landed cast is named from its spell ID through C_Spell", funct
 	eq(ns.SpellName(19740), "Blessing of Might")
 	C_Spell = nil
 end)
+
+-- Forever characters have two names; the name APIs give the surname as a "-Suffix" or as realm.
+local function stranger(w, full, realm)
+	function UnitIsPlayer() return true end
+	function UnitIsUnit() return false end
+	function UnitInParty() return nil end
+	function UnitInRaid() return nil end
+	function UnitGUID(u) return u == "target" and "Player-1-9" or nil end
+	function UnitFullName() return full, realm end
+	local auras = {}
+	C_UnitAuras = { GetAuraDataByIndex = function(_, i) return auras[i] end }
+	return function()
+		auras[#auras + 1] = { auraInstanceID = #auras + 1, sourceUnit = "target", duration = 1800,
+			expirationTime = w.now + 1800, name = "Arcane Intellect", icon = 1 }
+	end
+end
+
+test("names: both names kept for targeting and reading, the first for emotes", function()
+	local ns, w = setup()
+	local buff = stranger(w, "Enyrea-Moondew")
+	ns:Scan(true); buff(); ns:Scan(false)
+	local e = ns:Latest()
+	eq(e.name, "Enyrea", "emotes use the first name"); eq(e.fullName, "Enyrea Moondew", "both names")
+	eq(ns.FullName(e), "Enyrea Moondew")
+end)
+
+test("names: a surname given as the realm", function()
+	local ns, w = setup()
+	local buff = stranger(w, "Enyrea", "Moondew")
+	ns:Scan(true); buff(); ns:Scan(false)
+	eq(ns:Latest().fullName, "Enyrea Moondew")
+end)
+
+test("names: one name stays one name", function()
+	local ns, w = setup()
+	local buff = stranger(w, "Enyrea")
+	ns:Scan(true); buff(); ns:Scan(false)
+	eq(ns.FullName(ns:Latest()), "Enyrea")
+end)

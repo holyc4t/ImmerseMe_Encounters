@@ -523,3 +523,15 @@ test("return button: /ime debug traces arming, pointer and click", function()
 	ok(all:find("pointer on the button", 1, true), "pointer")
 	ok(all:find("clicked LeftButton up, type macro", 1, true), "click")
 end)
+
+test("return button: targets the full two-part name; the toast shows it", function()
+	local env = MockUI(FILES)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+	env.ns:Record("Enyrea", "Arcane Intellect", nil, false, "Player-1-1", "Enyrea Moondew"); env.tick(1)
+	ok(attrs().macrotext:find("/targetexact Enyrea Moondew\n", 1, true), "full name")
+	eq(ImmerseMeEncounters_Medallion.name.value, "Enyrea Moondew", "on the toast")
+	env.press("THANK")
+	eq(env.sent[1], { "THANK", "Enyrea" }, "the emote keeps the first name")
+	ok(ImmerseMeEncounters_Medallion.answer.value:find("Thanked Enyrea Moondew", 1, true), "answer line")
+end)

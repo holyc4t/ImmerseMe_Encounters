@@ -95,13 +95,15 @@ local function giverClass(guid)
     local ok,_,class=pcall(GetPlayerInfoByGUID,guid)
     return ok and clean(class,"string") or nil
 end
-function ns:Record(name, spell, icon, demo, guid)
+-- Both names, for targeting and for reading ("Enyrea Moondew"); the first name when that is all.
+function ns.FullName(e) return e.fullName or e.name end
+function ns:Record(name, spell, icon, demo, guid, fullName)
     if not validName(name) then return end
     self:Prune()
     local now = GetTime()
     if not demo and self.cooldown[name] then return end
     if not demo then self.cooldown[name] = now end
-    local entry={ name=name, guid=guid, class=giverClass(guid), spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
+    local entry={ name=name, fullName=validName(fullName) and fullName or nil, guid=guid, class=giverClass(guid), spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
     table.insert(self.history,1,entry)
     while #self.history > MAX_HISTORY do table.remove(self.history) end
     if self.db.enabled or demo then
@@ -187,10 +189,13 @@ local function sourceName(aura)
         name,realm=clean(n,"string"),clean(r,"string")
     end
     if not validName(name) then return nil,"caster name unavailable" end
-    -- Forever has no realms, yet the name APIs add a "-Suffix". /thank Name-Suffix
-    -- matches nobody, so the game thanks everyone. Keep the bare name only.
+    -- Forever characters have two names; the name APIs give the surname as a "-Suffix" (or as
+    -- the realm). /thank Name-Suffix matches nobody, so the game thanks everyone: emotes get the
+    -- first name. Targeting needs both, and both are what players read: "Enyrea Moondew".
+    local surname=name:match("^[^%-]+%-(.+)$") or realm
     name=name:match("^[^%-]+")
-    if validName(name) then return name,nil,guid end
+    local full=name and surname and surname~="" and (name.." "..surname) or name
+    if validName(name) then return name,nil,guid,validName(full) and full or name end
     return nil,"caster name invalid"
 end
 local function snapshot(aura)
@@ -210,10 +215,10 @@ local function candidate(aura)
     if GetTime()-(expiry-duration)>FRESH then ns:Trace("old buff"); return end
     local spell=clean(aura.name,"string")
     if not spell then ns:Trace("spell unavailable"); return end
-    local ok,name,why,guid=pcall(sourceName,aura)
+    local ok,name,why,guid,full=pcall(sourceName,aura)
     if not ok then ns:Trace("caster API unavailable"); return end
     if not name then ns:Trace(why or "caster unavailable"); return end
-    local e=ns:Record(name,spell,clean(aura.icon,"number"),false,guid)
+    local e=ns:Record(name,spell,clean(aura.icon,"number"),false,guid,full)
     if e then ns.diagnostics.prompts=ns.diagnostics.prompts+1; ns:Trace("encounter recorded")
     else ns:Trace("caster cooldown") end
 end

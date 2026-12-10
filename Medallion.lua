@@ -212,7 +212,7 @@ local function paintRow()
     if f.returnDone then
         rowIcon:Hide()
         rowText:SetPoint("LEFT")
-        rowText:SetText(CHECK .. (ns.returnVerb[myClass()] or "Blessed") .. " " .. ns.SafeText(f.entry.name))
+        rowText:SetText(CHECK .. (ns.returnVerb[myClass()] or "Blessed") .. " " .. ns.SafeText(ns.FullName(f.entry)))
         rowText:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
     else
         local tex = ns.SpellTexture(p.spell)
@@ -361,7 +361,7 @@ function showTooltip()
     if not e or not GameTooltip then return end
     anchorTooltip(f)
     GameTooltip:AddLine("A passing kindness", 1, .82, 0)
-    GameTooltip:AddDoubleLine("From", ns.SafeText(e.name), .5, .5, .5, 1, 1, 1)
+    GameTooltip:AddDoubleLine("From", ns.SafeText(ns.FullName(e)), .5, .5, .5, 1, 1, 1)
     local s = e.icon and ("|T" .. e.icon .. ":14|t " .. e.spell) or e.spell
     GameTooltip:AddDoubleLine("Blessing", s, .5, .5, .5, 1, 1, 1)
     if e.demo then GameTooltip:AddLine("Preview: nothing is sent.", .5, .5, .5) end
@@ -462,7 +462,7 @@ function ns:ArmReturn()
         secure:SetAttribute("macrotext", nil)
     else
         secure:SetAttribute("type", "macro")
-        secure:SetAttribute("macrotext", self.ReturnMacro(e.name, p.spell, UnitExists and UnitExists("target") == true))
+        secure:SetAttribute("macrotext", self.ReturnMacro(ns.FullName(e), p.spell, UnitExists and UnitExists("target") == true))
         secure:SetAttribute("spell", nil)
         secure:SetAttribute("unit", nil)
     end
@@ -501,7 +501,7 @@ function respond(action)
     -- name, spell and return row stay where they are.
     buttons:Hide()
     f.answeredTop = true
-    answer:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(e.name))
+    answer:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(ns.FullName(e)))
     answer:SetWidth(math.max(1, f.target - PAD))
     answer:Show()
     f:SetAlpha(1)
@@ -539,7 +539,7 @@ function ns:ShowEncounter(e)
     f.pick, f.rowUsable = pick or false, usable == true
     f.ribbonHeight = M.ribbonHeight + (f.pick and ROW or 0); ribbon:SetHeight(f.ribbonHeight)
     name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, NAME_Y)
-    name:SetText(self.SafeText(e.name))
+    name:SetText(self.SafeText(self.FullName(e)))
     name:SetTextColor(IVORY[1], IVORY[2], IVORY[3])
     spell:SetText(e.icon and ("|T" .. e.icon .. ":12|t " .. e.spell) or e.spell)
     name:Show(); verb:Show(); spell:Show()
