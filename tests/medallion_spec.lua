@@ -19,11 +19,11 @@ end
 
 test("toast: default offset, saved offset, junk ignored", function()
 	local ns = setup()
-	eq({ ns:ToastOffset() }, { -300, 140 }, "default left of centre, above the bars")
+	eq({ ns:ToastOffset() }, { -190, 165 }, "default left of centre, above the bars")
 	ns.db.positions.Toast = { -120, 210 }; eq({ ns:ToastOffset() }, { -120, 210 }, "saved")
-	ns.db.positions.Toast = { "a", 3 }; eq({ ns:ToastOffset() }, { -300, 140 }, "junk falls back")
+	ns.db.positions.Toast = { "a", 3 }; eq({ ns:ToastOffset() }, { -190, 165 }, "junk falls back")
 	ImmerseMeEncountersDB = { nudgeX = 40, nudgeY = 9 }; ns:InitDB()
-	eq({ ns:ToastOffset() }, { -300, 140 }, "old nudge values are ignored")
+	eq({ ns:ToastOffset() }, { -190, 165 }, "old nudge values are ignored")
 end)
 
 test("medallion: waiting count excludes the shown entry and answered ones", function()

@@ -250,6 +250,11 @@ function respond(action)
 end
 
 function ns:HideMedallion()
+    if f.unlocked then
+        -- Hidden mid-drag (combat, an answer): end the move so the client doesn't keep or save it.
+        f:StopMovingOrSizing()
+        if f.SetUserPlaced then f:SetUserPlaced(false) end
+    end
     f:Hide()
     f.entry, f.state, f.hovered, f.unlocked = nil, nil, false, false
     f:SetMovable(false)

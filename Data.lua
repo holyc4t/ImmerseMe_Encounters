@@ -4,9 +4,9 @@ ns.defaults = {
     tone = "natural", channel = "auto", phrases = {}, positions = {},
 }
 -- The encounter toast above the action bars. toastX/toastY: the medallion's centre, offset from
--- the bottom centre of the screen (left of centre, below the cast bar); sizes in pixels at 1:1;
+-- the bottom centre of the screen (left of centre, clear of the default chat frame); sizes in pixels at 1:1;
 -- times in seconds.
-ns.medallion = { toastX = -300, toastY = 140, scale = 1.15, size = 30, ribbonHeight = 50, ribbonMax = 240,
+ns.medallion = { toastX = -190, toastY = 165, scale = 1.15, size = 30, ribbonHeight = 50, ribbonMax = 240,
     unfurl = 0.6, fold = 0.4, answeredHold = 2, fadeOut = 1.5 }
 ns.answered = { THANK = "Thanked", BOW = "Bowed", whisper = "Whispered" }
 ns.tones = { "natural", "noble", "wanderer", "reserved" }

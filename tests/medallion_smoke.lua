@@ -15,7 +15,7 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	ok(tostring(m.icon.texture):find("medallion_emblem$"), "the Encounters emblem, not the spell icon")
 	eq(m.point[2], UIParent, "anchored to the screen, not the minimap"); eq(m.point[3], "BOTTOM", "bottom centre")
 	eq(m.scale, 1.15, "a little bigger than 1:1")
-	ok(math.abs(m.point[4] * m.scale + 300) < 0.01 and math.abs(m.point[5] * m.scale - 140) < 0.01, "offsets compensate the scale")
+	ok(math.abs(m.point[4] * m.scale + 190) < 0.01 and math.abs(m.point[5] * m.scale - 165) < 0.01, "offsets compensate the scale")
 	eq(m.spell.value, "|T135987:12|t Power Word: Fortitude", "spell on the second line")
 	-- widest line (name + gap + "blessed you", spell, button row) + padding (ring, tail), capped
 	local full = math.min(240, math.max(6 * 7 + 4 + 6 * 11, 6 * #m.spell.value, m.buttonsWidth) + 34)
@@ -126,7 +126,7 @@ test("toast: /ime move unlocks, drag saves, reset restores", function()
 	eq(env.ns.db.positions.Toast, { 500 * 1.15 - 512, 400 * 1.15 }, "saved, from the bottom centre")
 	SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, false, "locked"); eq(m:IsShown(), false, "hidden")
 	SlashCmdList.IMMERSEMEENCOUNTERS("reset")
-	eq(env.ns.db.positions.Toast, nil, "cleared"); ok(math.abs(m.point[4] * m.scale + 300) < .01, "default again")
+	eq(env.ns.db.positions.Toast, nil, "cleared"); ok(math.abs(m.point[4] * m.scale + 190) < .01, "default again")
 end)
 
 test("toast: no unlocking in combat; combat re-locks", function()
@@ -197,4 +197,21 @@ test("medallion: pointing at a button keeps the main tooltip, no extra hint", fu
 	ok(GameTooltip.owner == m, "still the medallion tooltip")
 	ok(not table.concat(GameTooltip.lines, "|"):find("your thanks"), "no button hint")
 	ok(not table.concat(GameTooltip.lines, "|"):find("x to pass"), "no hint line")
+end)
+
+test("review: combat mid-drag stops the move and leaves nothing user-placed", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local stopped, placed = false, nil
+	m.StopMovingOrSizing = function() stopped = true end
+	m.SetUserPlaced = function(_, v) placed = v end
+	SlashCmdList.IMMERSEMEENCOUNTERS("move"); m.scripts.OnDragStart(m)
+	env.combat = true; env.ns:OnCombat()
+	eq(stopped, true, "move stopped"); eq(placed, false, "not user-placed")
+end)
+
+test("review: the default toast clears the default chat frame (right of x = -220)", function()
+	local env = MockUI(FILES)
+	local M = env.ns.medallion
+	ok(M.toastX - 20 * M.scale > -220, "medallion's left edge right of the chat box")
 end)
