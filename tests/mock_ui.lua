@@ -51,6 +51,10 @@ return function(files)
 	function methods:AddLine(t) self.lines = self.lines or {}; self.lines[#self.lines + 1] = tostring(t) end
 	function methods:AddDoubleLine(a, b) self.lines = self.lines or {}; self.lines[#self.lines + 1] = tostring(a) .. " " .. tostring(b) end
 	function methods:IsOwned(f) return self.owner == f end
+	-- Secure buttons: attributes as a plain table.
+	function methods:SetAttribute(k, v) self.attrs = rawget(self, "attrs") or {}; self.attrs[k] = v end
+	function methods:GetAttribute(k) return (rawget(self, "attrs") or {})[k] end
+	function methods:RegisterForClicks(...) self.clicks = { ... } end
 	function CreateFrame(kind, name, parent, template)
 		local w = setmetatable({ kind = kind, name = name, parent = parent, template = template, scripts = {}, visible = true },
 			{ __index = function(_, key) return methods[key] or function() end end })
@@ -73,6 +77,14 @@ return function(files)
 	function UnitGUID(u) return env.units[u] end
 	function UnitIsVisible(u) return env.units[u] ~= nil and not env.invisible end
 	UnitTokenFromGUID, GetPlayerInfoByGUID, UnitNameFromGUID, IsGUIDInGroup = nil, nil, nil, nil
+	-- The player's class and spellbook: env.myClass ("PALADIN"), env.spells[name] = true, env.noMana.
+	env.spells = {}
+	function UnitClass() return env.myClass, env.myClass end
+	C_Spell, IsPlayerSpell = nil, nil
+	function IsSpellInRange() return env.inRange end -- 1 in range, 0 out, nil unknown
+	function UnitExists(u) return u == "target" and env.hasTarget == true end
+	function GetSpellInfo(s) if env.spells[s] then return s end end
+	function IsUsableSpell(s) return env.spells[s] == true and not env.noMana, env.noMana == true end
 	C_UnitAuras = { GetAuraDataByIndex = function() end }
 	C_ChatInfo = {
 		InChatMessagingLockdown = function() return false end,
@@ -113,6 +125,12 @@ return function(files)
 			for _, w in ipairs(env.widgets) do
 				if w.scripts.OnUpdate and visible(w) then w.scripts.OnUpdate(w, step) end
 			end
+		end
+	end
+	-- Fires a game event at every frame listening for events.
+	function env.fire(event, ...)
+		for _, w in ipairs(env.widgets) do
+			if w.scripts.OnEvent then w.scripts.OnEvent(w, event, ...) end
 		end
 	end
 	function env.hover(w, on)

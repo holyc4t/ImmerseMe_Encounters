@@ -81,7 +81,10 @@ test("medallion: Thank answers, turns sage, folds", function()
 	env.units.target = "Player-1-1" -- MockUI's UnitGUID reads env.units
 	env.hover(m, true); env.press("THANK")
 	eq(env.sent[1], { "THANK", "Aeloria" }, "emote sent"); eq(e.status, "responded", "answered")
-	eq(m.state, "answered", "answered state"); ok(m.name.value:find("Thanked"), "label")
+	eq(m.state, "answered", "answered state"); ok(m.answer.value:find("Thanked Aeloria", 1, true), "label")
+	eq(m.answer:IsShown(), true, "in place of the buttons"); eq(m.buttons:IsShown(), false, "buttons gone")
+	eq(m.name.value, "Aeloria", "name stays"); eq(m.spell:IsShown(), true, "spell stays")
+	eq(m.ribbonHeight, 68, "same height"); eq(m.ribbon.width, m.target, "same width")
 	env.tick(2.1); eq(m.state, "folding", "folds after 2 s"); env.tick(0.5); eq(m:IsShown(), false, "gone")
 end)
 
@@ -322,4 +325,240 @@ test("toast: the tooltip grows away from the tracker, never over it", function()
 	env.ns.db.positions.Toast = { -400, 300 }   -- left half: unfurls right
 	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2"); env.tick(1); env.hover(m, true)
 	eq({ GameTooltip.point[1], GameTooltip.point[3] }, { "BOTTOMLEFT", "TOPLEFT" }, "pinned at the medallion end, growing right"); ok(GameTooltip.point[2] == m.ribbon, "pinned at the medallion end, growing right")
+end)
+
+-- Return the blessing: a fourth row when the player knows a buff that fits the giver.
+local function paladin(env, giver)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	GetPlayerInfoByGUID = function() return "Mage", giver or "MAGE" end
+	local e = env.ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	env.tick(1)
+	return ImmerseMeEncounters_Medallion, e
+end
+
+test("return row: shown under the buttons when a buff fits", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	eq(m.returnRow:IsShown(), true, "row shown")
+	ok(m.returnRow.text.value:find("Return Kings", 1, true), "label")
+	eq(m.ribbonHeight, 68 + 24, "one row taller")
+	ok(m.buttons.point[3] > 10, "buttons moved up for the row")
+	ok(m.ribbon.width >= 6 * #m.returnRow.text.value + 45, "wide enough for the row")
+end)
+
+test("return row: absent when nothing fits", function()
+	local env = MockUI(FILES)
+	env.myClass, env.spells = "MAGE", { ["Arcane Intellect"] = true }
+	GetPlayerInfoByGUID = function() return "Rogue", "ROGUE" end
+	env.ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1"); env.tick(1)
+	local m = ImmerseMeEncounters_Medallion
+	eq(m.returnRow:IsShown(), false, "no row"); eq(m.ribbonHeight, 68, "today's height")
+	eq(m.buttons.point[3], 10, "buttons where they were")
+end)
+
+test("return row: stays after Thank, fades on the normal timer", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	local w, h = m.ribbon.width, m.ribbonHeight
+	env.press("THANK")
+	ok(m.answer.value:find("Thanked Aeloria", 1, true), "top answered")
+	eq(m.buttons:IsShown(), false, "answers replaced")
+	eq(m.ribbon.width, w, "same width"); eq(m.ribbonHeight, h, "same height")
+	eq(m.returnRow:IsShown(), true, "row stays")
+	env.tick(3); eq(m:IsShown(), true, "not folded after the hold")
+	env.tick(14); eq(m:IsShown(), false, "faded on the normal timer")
+end)
+
+test("return row: cast first, then Thank, folds", function()
+	local env = MockUI(FILES)
+	local m, e = paladin(env)
+	env.ns:OnReturned(e)
+	ok(m.returnRow.text.value:find("Blessed Aeloria", 1, true), "class verb")
+	eq(m.buttons:IsShown(), true, "Thank still there")
+	env.press("THANK")
+	env.tick(3); eq(m:IsShown(), false, "both done: folded")
+end)
+
+test("return row: right-click after Thank folds without an error", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	env.press("THANK")
+	m.scripts.OnMouseUp(m, "RightButton")
+	eq(m.error, false, "no error")
+	env.tick(1); eq(m:IsShown(), false, "folded")
+end)
+
+test("return row: greyed without mana", function()
+	local env = MockUI(FILES)
+	env.noMana = true
+	local m = paladin(env)
+	eq(m.returnRow:IsShown(), true, "shown"); eq(m.returnRow.usable, false, "greyed")
+end)
+
+test("return row: tooltip says why", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	m.mouse = true -- the row lies inside the toast's area
+	env.hover(m.returnRow, true)
+	local lines = table.concat(GameTooltip.lines, "|")
+	ok(lines:find("Blessing of Kings", 1, true), "spell"); ok(lines:find("Mage · helps every class", 1, true), "why")
+	env.tick(30); eq(m:IsShown(), true, "hovering the row pauses the timer")
+end)
+
+-- The secure button over the return row: what a click or the key would cast.
+local function attrs() return rawget(ImmerseMeEncounters_Return, "attrs") or {} end
+
+test("return button: armed as a macro for a stranger", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	eq(attrs().type, "macro", "macro")
+	eq(attrs().macrotext, "/cleartarget\n/target [noexists] Aeloria\n/cast [@target,exists] Blessing of Kings\n/cleartarget", "target, cast, clear")
+	eq(ImmerseMeEncounters_Return:IsShown(), true, "over the row")
+end)
+
+test("return button: restores the target, rebuilt on target change", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.hasTarget = true
+	env.fire("PLAYER_TARGET_CHANGED")
+	ok(attrs().macrotext:find("/targetlasttarget$"), "back to the last target")
+end)
+
+test("return button: casts on the unit when there is one", function()
+	local env = MockUI(FILES)
+	env.units.target = "Player-1-1"
+	paladin(env)
+	eq(attrs().type, "spell"); eq(attrs().spell, "Blessing of Kings"); eq(attrs().unit, "target")
+	eq(attrs().macrotext, nil, "no macro")
+end)
+
+test("return button: disarmed when combat starts", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.fire("PLAYER_REGEN_DISABLED")   -- fires just before lockdown
+	eq(attrs().type, nil, "nothing to cast"); eq(ImmerseMeEncounters_Return:IsShown(), false, "hidden")
+end)
+
+test("return button: never changes attributes in combat", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.combat = true
+	env.ns:DisarmReturn()
+	eq(attrs().type, "macro", "left alone in combat")
+end)
+
+test("return button: no type after the toast folds", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.tick(20)
+	eq(ImmerseMeEncounters_Medallion:IsShown(), false, "faded")
+	eq(attrs().type, nil, "the key does nothing")
+end)
+
+test("return button: no type without mana, after the cast, or for a demo", function()
+	local env = MockUI(FILES)
+	env.noMana = true
+	paladin(env); eq(attrs().type, nil, "no mana")
+	env = MockUI(FILES)
+	local m, e = paladin(env)
+	env.ns:OnReturned(e); eq(attrs().type, nil, "already returned")
+	env = MockUI(FILES)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); env.tick(1)
+	eq(ImmerseMeEncounters_Medallion.returnRow:IsShown(), true, "preview row")
+	eq(attrs().type, nil, "a preview casts nothing")
+end)
+
+test("return button: a click marks the return pending, the cast lands", function()
+	local env = MockUI(FILES)
+	local m, e = paladin(env)
+	ImmerseMeEncounters_Return:Click()
+	eq(env.ns.pendingReturn.spell, "Blessing of Kings", "pending")
+	env.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", "Blessing of Kings")
+	eq(e.returned, "Blessing of Kings", "returned")
+	ok(m.returnRow.text.value:find("Blessed Aeloria", 1, true), "the row says so")
+end)
+
+test("bindings: the key clicks the return button", function()
+	MockUI(FILES)
+	local fh = assert(io.open("Bindings.xml")); local xml = fh:read("*a"); fh:close()
+	ok(xml:find('name="CLICK ImmerseMeEncounters_Return:LeftButton"', 1, true), "binding")
+	eq(_G["BINDING_NAME_CLICK ImmerseMeEncounters_Return:LeftButton"], "Return the blessing")
+end)
+
+test("return button: a giver under the mouse or on a nameplate still gets the name macro", function()
+	local env = MockUI(FILES)
+	UnitTokenFromGUID = function() return "nameplate3" end
+	env.units.mouseover, env.units.nameplate3 = "Player-1-1", "Player-1-1"
+	paladin(env)
+	eq(attrs().type, "macro", "no token that can change hands before the click")
+end)
+
+test("return button: only the left button casts; right-click passes", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	eq(ImmerseMeEncounters_Return.clicks, { "LeftButtonUp", "LeftButtonDown" }, "left button only")
+	ImmerseMeEncounters_Return.scripts.OnMouseUp(ImmerseMeEncounters_Return, "RightButton")
+	env.tick(1); eq(m:IsShown(), false, "passed")
+end)
+
+test("return row: right-click on the unarmed row passes too", function()
+	local env = MockUI(FILES)
+	env.noMana = true
+	local m = paladin(env)
+	m.returnRow.scripts.OnMouseUp(m.returnRow, "RightButton")
+	env.tick(1); eq(m:IsShown(), false, "passed")
+end)
+
+test("return button: /ime debug traces arming, pointer and click", function()
+	local env = MockUI(FILES)
+	local said = {}
+	DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) said[#said + 1] = t end }
+	env.ns.debug = true
+	paladin(env)
+	env.hover(ImmerseMeEncounters_Return, true)
+	ImmerseMeEncounters_Return.scripts.OnClick(ImmerseMeEncounters_Return, "LeftButton", false)
+	local all = table.concat(said, "|")
+	ok(all:find("macro /cleartarget ; /target [noexists] Aeloria", 1, true), "armed: " .. all)
+	ok(all:find("pointer on the button", 1, true), "pointer")
+	ok(all:find("clicked LeftButton up, type macro", 1, true), "click")
+end)
+
+test("return button: targets the full two-part name; the toast shows it", function()
+	local env = MockUI(FILES)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+	env.ns:Record("Enyrea", "Arcane Intellect", nil, false, "Player-1-1", "Enyrea Moondew"); env.tick(1)
+	ok(attrs().macrotext:find("/targetexact Enyrea Moondew\n/target [noexists] Enyrea\n", 1, true), "full name, then the first")
+	ok(not attrs().macrotext:find("-", 1, true), "never a dash")
+	eq(ImmerseMeEncounters_Medallion.name.value, "Enyrea Moondew", "on the toast")
+	env.press("THANK")
+	eq(env.sent[1], { "THANK", "Enyrea" }, "the emote keeps the first name")
+	ok(ImmerseMeEncounters_Medallion.answer.value:find("Thanked Enyrea Moondew", 1, true), "answer line")
+end)
+
+test("return row: greys out live while a visible giver is out of range", function()
+	local env = MockUI(FILES)
+	UnitTokenFromGUID = function() return "nameplate3" end
+	env.units.nameplate3 = "Player-1-1"
+	env.inRange = 0
+	local m = paladin(env)
+	env.tick(0.5)
+	ok(m.returnRow.text.value:find("Kings · out of range", 1, true), "out of range: " .. m.returnRow.text.value)
+	eq(m.returnRow.text.color, { .698, .643, .533 }, "linen")
+	eq(attrs().type, "macro", "still clickable, the cast uses the name")
+	env.inRange = 1; env.tick(0.5)
+	ok(m.returnRow.text.value:find("Return Kings", 1, true), "back in range")
+end)
+
+test("return row: says so after the game refuses a stranger as out of range", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	ImmerseMeEncounters_Return:Click()
+	env.fire("UI_ERROR_MESSAGE", 51, "Out of range.")
+	ok(m.returnRow.text.value:find("Out of range — try again", 1, true), "explained: " .. m.returnRow.text.value)
+	eq(attrs().type, "macro", "still armed to try again")
+	ImmerseMeEncounters_Return:Click()
+	env.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", "Blessing of Kings")
+	ok(m.returnRow.text.value:find("Blessed Aeloria", 1, true), "then it lands")
 end)

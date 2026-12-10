@@ -38,6 +38,28 @@ function ns:ToastOffset()
 end
 -- Medallion centre (UIParent units from BOTTOMLEFT) beside the tracker's edge that faces the middle
 -- of the screen, and the ribbon's direction: -1 unfurls left (tracker on the right), 1 unfurls right.
+-- The buff to return: the first of myClass's list that is known, fits theirClass and is not the
+-- one they just gave. known(spell) -> boolean.
+function ns.PickReturn(myClass,theirClass,given,known)
+    local list=ns.returns[myClass]
+    if not list or not theirClass then return end
+    for _,e in ipairs(list) do
+        if e.spell~=given and known(e.spell) and (e.fits=="all" or e.fits[theirClass]) then return e end
+    end
+end
+-- Most givers are strangers with no unit token, and [@Name] only finds group members:
+-- target them by name, cast, then put the target back as it was. The target is cleared first and
+-- the cast needs one, so a giver who has gone out of reach gets nothing rather than your current
+-- target (or you, by self-cast) getting the buff. Both names first ("Enyrea Moondew"); if that
+-- finds nobody, the first name, the way /thank finds them.
+function ns.ReturnMacro(full,first,spell,hadTarget)
+    local lines={"/cleartarget"}
+    if full~=first then lines[#lines+1]="/targetexact "..full end
+    lines[#lines+1]="/target [noexists] "..first
+    lines[#lines+1]="/cast [@target,exists] "..spell
+    lines[#lines+1]=hadTarget and "/targetlasttarget" or "/cleartarget"
+    return table.concat(lines,"\n")
+end
 function ns.TrackerPlacement(left,right,top,screenWidth)
     local m=ns.medallion
     local half=m.size*m.scale/2
@@ -72,13 +94,21 @@ function ns:Prune()
         if now-stamp > COOLDOWN then self.cooldown[key] = nil end
     end
 end
-function ns:Record(name, spell, icon, demo, guid)
+-- The giver's class token (e.g. "MAGE"), when the client tells us; nil otherwise.
+local function giverClass(guid)
+    if type(guid)~="string" or not GetPlayerInfoByGUID then return end
+    local ok,_,class=pcall(GetPlayerInfoByGUID,guid)
+    return ok and clean(class,"string") or nil
+end
+-- Both names, for targeting and for reading ("Enyrea Moondew"); the first name when that is all.
+function ns.FullName(e) return e.fullName or e.name end
+function ns:Record(name, spell, icon, demo, guid, fullName)
     if not validName(name) then return end
     self:Prune()
     local now = GetTime()
     if not demo and self.cooldown[name] then return end
     if not demo then self.cooldown[name] = now end
-    local entry={ name=name, guid=guid, spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
+    local entry={ name=name, fullName=validName(fullName) and fullName or nil, guid=guid, class=giverClass(guid), spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
     table.insert(self.history,1,entry)
     while #self.history > MAX_HISTORY do table.remove(self.history) end
     if self.db.enabled or demo then
@@ -164,10 +194,13 @@ local function sourceName(aura)
         name,realm=clean(n,"string"),clean(r,"string")
     end
     if not validName(name) then return nil,"caster name unavailable" end
-    -- Forever has no realms, yet the name APIs add a "-Suffix". /thank Name-Suffix
-    -- matches nobody, so the game thanks everyone. Keep the bare name only.
+    -- Forever characters have two names; the name APIs give the surname as a "-Suffix" (or as
+    -- the realm). /thank Name-Suffix matches nobody, so the game thanks everyone: emotes get the
+    -- first name. Targeting needs both, and both are what players read: "Enyrea Moondew".
+    local surname=name:match("^[^%-]+%-(.+)$") or realm
     name=name:match("^[^%-]+")
-    if validName(name) then return name,nil,guid end
+    local full=name and surname and surname~="" and (name.." "..surname) or name
+    if validName(name) then return name,nil,guid,validName(full) and full or name end
     return nil,"caster name invalid"
 end
 local function snapshot(aura)
@@ -187,10 +220,10 @@ local function candidate(aura)
     if GetTime()-(expiry-duration)>FRESH then ns:Trace("old buff"); return end
     local spell=clean(aura.name,"string")
     if not spell then ns:Trace("spell unavailable"); return end
-    local ok,name,why,guid=pcall(sourceName,aura)
+    local ok,name,why,guid,full=pcall(sourceName,aura)
     if not ok then ns:Trace("caster API unavailable"); return end
     if not name then ns:Trace(why or "caster unavailable"); return end
-    local e=ns:Record(name,spell,clean(aura.icon,"number"),false,guid)
+    local e=ns:Record(name,spell,clean(aura.icon,"number"),false,guid,full)
     if e then ns.diagnostics.prompts=ns.diagnostics.prompts+1; ns:Trace("encounter recorded")
     else ns:Trace("caster cooldown") end
 end
@@ -352,9 +385,105 @@ function ns:Respond(entry, action)
     entry.status="responded"
     return true,"Emote submitted."
 end
+-- Spell lookups. Forever has no GetSpellInfo / IsUsableSpell / GetSpellTexture: only C_Spell.
+-- Older clients get the old globals.
+local function knowsSpell(name)
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok,info=pcall(C_Spell.GetSpellInfo,name)
+        local id=ok and type(info)=="table" and clean(info.spellID,"number")
+        if not id then return false end
+        if IsPlayerSpell then return IsPlayerSpell(id)==true or (IsSpellKnown~=nil and IsSpellKnown(id)==true) end
+        return true
+    end
+    return GetSpellInfo~=nil and GetSpellInfo(name)~=nil
+end
+local function spellUsable(name)
+    local fn=(C_Spell and C_Spell.IsSpellUsable) or IsUsableSpell
+    if not fn then return true end
+    local ok,_,noMana=pcall(fn,name)
+    return not (ok and noMana==true)
+end
+function ns.SpellName(id)
+    if C_Spell and C_Spell.GetSpellName then
+        local ok,n=pcall(C_Spell.GetSpellName,id)
+        return ok and clean(n,"string") or nil
+    end
+    return GetSpellInfo and clean((GetSpellInfo(id)),"string") or nil
+end
+function ns.SpellTexture(name)
+    local fn=(C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+    if not fn then return end
+    local ok,t=pcall(fn,name)
+    return ok and t or nil
+end
+-- Is `spell` in range of `unit`? true, false, or nil when the client can't say.
+function ns.SpellInRange(spell,unit)
+    local fn=(C_Spell and C_Spell.IsSpellInRange) or IsSpellInRange
+    if not fn then return end
+    local ok,r=pcall(fn,spell,unit)
+    if not ok or r==nil then return end
+    if issecretvalue and issecretvalue(r) then return end
+    return r==true or r==1
+end
+-- A unit token for the giver, only to read their range (never to aim the cast: these change hands).
+function ns.GiverToken(guid)
+    if type(guid)~="string" then return end
+    if UnitTokenFromGUID then
+        local ok,u=pcall(UnitTokenFromGUID,guid)
+        u=ok and clean(u,"string")
+        if u then return u end
+    end
+    if UnitGUID then
+        for _,u in ipairs({"target","mouseover"}) do
+            local ok,g=pcall(UnitGUID,u)
+            if ok and clean(g,"string")==guid then return u end
+        end
+    end
+end
+-- The buff this player can return to the giver of `entry`, and whether there is mana for it.
+-- Nothing in combat, once returned or passed, or when the giver is known to be out of sight.
+-- A demo counts as a mage giver, so previews show the row.
+local RETURN_WINDOW=5
+function ns:ReturnFor(entry)
+    if not entry or inCombat() or entry.returned or entry.status=="dismissed" then return end
+    if not entry.demo and self:InSight(entry.guid)==false then return end
+    local mine=UnitClass and clean(select(2,UnitClass("player")),"string")
+    local pick=ns.PickReturn(mine,entry.demo and "MAGE" or entry.class,entry.spell,knowsSpell)
+    if not pick then return end
+    local usable=true
+    usable=spellUsable(pick.spell)
+    return pick,usable
+end
+-- The journal's words for a returned buff: "Blessed · Kings" (your class's verb, the short name).
+function ns:ReturnLabel(spell)
+    local mine=UnitClass and clean(select(2,UnitClass("player")),"string")
+    local short=spell
+    for _,e in ipairs(ns.returns[mine] or {}) do if e.spell==spell then short=e.short end end
+    return (ns.returnVerb[mine] or "Returned").." · "..safeText(short)
+end
+-- The game refused the pending return as out of range (UI_ERROR_MESSAGE right after the click).
+local function outOfRange(msg)
+    if type(msg)~="string" then return false end
+    if msg==SPELL_FAILED_OUT_OF_RANGE or msg==ERR_OUT_OF_RANGE then return true end
+    return msg:lower():find("out of range",1,true)~=nil
+end
+function ns:ReturnRefused(msg)
+    local p=self.pendingReturn
+    if not p or GetTime()-p.at>RETURN_WINDOW or not outOfRange(msg) then return end
+    self.pendingReturn=nil
+    return p.entry
+end
+-- A cast of the pending return landed (UNIT_SPELLCAST_SUCCEEDED): mark the entry returned.
+function ns:ReturnCast(spellName)
+    local p=self.pendingReturn
+    if not p or p.spell~=spellName or GetTime()-p.at>RETURN_WINDOW then return end
+    self.pendingReturn=nil
+    p.entry.returned=spellName
+    return p.entry
+end
 local event=CreateFrame("Frame")
-for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","UNIT_AURA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do event:RegisterEvent(e) end
-event:SetScript("OnEvent",function(_,e,unit,info)
+for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","UNIT_AURA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED","UI_ERROR_MESSAGE"}) do event:RegisterEvent(e) end
+event:SetScript("OnEvent",function(_,e,unit,info,spellID)
     if e=="ADDON_LOADED" and unit==ADDON then ns:InitDB()
     elseif e=="PLAYER_ENTERING_WORLD" and ns.db then ns:Scan(true)
     elseif e=="UNIT_AURA" and unit=="player" and ns.db then
@@ -363,7 +492,18 @@ event:SetScript("OnEvent",function(_,e,unit,info)
     elseif e=="PLAYER_REGEN_DISABLED" then
         ns.baselined=false
         if ns.OnCombat then ns:OnCombat() end
-    elseif e=="PLAYER_REGEN_ENABLED" and ns.db then ns:Scan(true) end
+    elseif e=="PLAYER_REGEN_ENABLED" and ns.db then ns:Scan(true)
+    elseif e=="UNIT_SPELLCAST_SUCCEEDED" and unit=="player" and ns.pendingReturn then
+        -- 1.13-style args: unit, castGUID, spellID. Accept a name too.
+        local spell=clean(spellID,"string") or (clean(spellID,"number") and ns.SpellName(spellID))
+        if ns.debug then ns:Feedback("Return: cast seen "..tostring(spell)) end
+        local entry=spell and ns:ReturnCast(spell)
+        if entry and ns.OnReturned then ns:OnReturned(entry) end
+    elseif e=="UI_ERROR_MESSAGE" and ns.pendingReturn then
+        -- args: errorType, message
+        local entry=ns:ReturnRefused(clean(info,"string"))
+        if entry and ns.OnReturnFailed then ns:OnReturnFailed(entry) end
+    end
 end)
 
 
