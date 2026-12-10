@@ -38,6 +38,20 @@ function ns:ToastOffset()
 end
 -- Medallion centre (UIParent units from BOTTOMLEFT) beside the tracker's edge that faces the middle
 -- of the screen, and the ribbon's direction: -1 unfurls left (tracker on the right), 1 unfurls right.
+-- The buff to return: the first of myClass's list that is known, fits theirClass and is not the
+-- one they just gave. known(spell) -> boolean.
+function ns.PickReturn(myClass,theirClass,given,known)
+    local list=ns.returns[myClass]
+    if not list or not theirClass then return end
+    for _,e in ipairs(list) do
+        if e.spell~=given and known(e.spell) and (e.fits=="all" or e.fits[theirClass]) then return e end
+    end
+end
+-- Most givers are strangers with no unit token, and [@Name] only finds group members:
+-- target them by name, cast, then put the target back as it was.
+function ns.ReturnMacro(name,spell,hadTarget)
+    return ("/targetexact %s\n/cast %s\n%s"):format(name,spell,hadTarget and "/targetlasttarget" or "/cleartarget")
+end
 function ns.TrackerPlacement(left,right,top,screenWidth)
     local m=ns.medallion
     local half=m.size*m.scale/2

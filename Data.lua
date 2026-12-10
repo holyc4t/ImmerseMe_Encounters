@@ -11,6 +11,31 @@ ns.defaults = {
 ns.medallion = { trackerGap = 12, trackerDrop = 38, fallbackX = -328, fallbackY = -323, scale = 1.15, size = 30, ribbonHeight = 68, ribbonMax = 260,
     unfurl = 0.6, fold = 0.4, answeredHold = 2, fadeOut = 1.5 }
 ns.answered = { THANK = "Thanked", BOW = "Bowed", whisper = "Whispered" }
+-- Returning a buff to the stranger who buffed you. Per your class, in order: the first one you
+-- know that fits the giver's class is offered. fits: "all" or a set of class tokens; short: the
+-- toast's label; why: the tooltip's reason. The buff they just gave you is never offered back.
+ns.manaUsers = { MAGE = true, PRIEST = true, WARLOCK = true, DRUID = true, SHAMAN = true, PALADIN = true, HUNTER = true }
+ns.returns = {
+    PALADIN = {
+        { spell = "Blessing of Kings", short = "Kings", fits = "all", why = "helps every class" },
+        { spell = "Blessing of Wisdom", short = "Wisdom", fits = ns.manaUsers, why = "uses mana" },
+        { spell = "Blessing of Might", short = "Might", fits = { WARRIOR = true, ROGUE = true }, why = "fights in melee" },
+    },
+    PRIEST = {
+        { spell = "Power Word: Fortitude", short = "Fortitude", fits = "all", why = "helps every class" },
+        { spell = "Divine Spirit", short = "Spirit", fits = ns.manaUsers, why = "uses mana" },
+        { spell = "Shadow Protection", short = "Shadow Prot.", fits = "all", why = "helps every class" },
+    },
+    MAGE = {
+        { spell = "Arcane Intellect", short = "Intellect", fits = ns.manaUsers, why = "uses mana" },
+    },
+    DRUID = {
+        { spell = "Mark of the Wild", short = "the Wild", fits = "all", why = "helps every class" },
+        { spell = "Thorns", short = "Thorns", fits = { WARRIOR = true, PALADIN = true, DRUID = true }, why = "takes the hits" },
+    },
+}
+-- The toast's line once the buff landed: "✓ Blessed Aeloria".
+ns.returnVerb = { PALADIN = "Blessed", PRIEST = "Fortified", MAGE = "Enlightened", DRUID = "Marked" }
 ns.tones = { "natural", "noble", "wanderer", "reserved" }
 ns.toneLabels = { natural = "Natural", noble = "The Noble", wanderer = "The Wanderer", reserved = "The Reserved" }
 ns.dialogue = {
