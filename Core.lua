@@ -388,6 +388,13 @@ function ns:ReturnFor(entry)
     if IsUsableSpell then usable=not select(2,IsUsableSpell(pick.spell)) end
     return pick,usable
 end
+-- The journal's words for a returned buff: "Blessed · Kings" (your class's verb, the short name).
+function ns:ReturnLabel(spell)
+    local mine=UnitClass and clean(select(2,UnitClass("player")),"string")
+    local short=spell
+    for _,e in ipairs(ns.returns[mine] or {}) do if e.spell==spell then short=e.short end end
+    return (ns.returnVerb[mine] or "Returned").." · "..safeText(short)
+end
 -- A cast of the pending return landed (UNIT_SPELLCAST_SUCCEEDED): mark the entry returned.
 function ns:ReturnCast(spellName)
     local p=self.pendingReturn

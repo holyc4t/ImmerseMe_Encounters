@@ -17,6 +17,10 @@ targets or casts on its own.
   the spell, and buttons to **Thank**, **Bow** or **Whisper**. To let it go, click the **×** in its
   corner or right-click it. Hover it to pause the countdown. Let it fade and the encounter waits in
   the journal.
+- **Return the blessing.** Paladins, priests, mages and druids get a fourth row on the toast:
+  *Return Kings*, or whichever of your buffs suits the giver's class (Wisdom for a mage, never
+  Might). One click casts it on them, even a stranger you haven't targeted. Your target comes right
+  back. Thanking leaves the row up, so you can do both. Hover it to see why that buff was picked.
 - **Dialogue compass.** Greet, Ready, Thanks, Farewell, Rest, Mana, Wait and Help. Pick a phrase,
   read it, click **Speak**. It goes to raid, party or say depending on your group, or to the channel
   you choose.
@@ -48,7 +52,8 @@ targets or casts on its own.
 | `/ime help` | Every other command |
 
 `/encounters` works too. Under *Options > Keybindings > ImmerseMe: Encounters* you can bind keys to
-the dialogue compass, the journal and the latest encounter; no existing binding is changed. Drag a
+the dialogue compass, the journal, the latest encounter and **Return the blessing**; no existing
+binding is changed. Drag a
 panel by its heading to move it; Escape closes it.
 
 ## Good to know

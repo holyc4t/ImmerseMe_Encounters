@@ -27,6 +27,15 @@ and follows the tracker if you move it in Edit Mode. `ns.medallion` in `Data.lua
 the medallion sits). `fallbackX`, `fallbackY` place it, from the screen's top-right corner, when
 there is no tracker. `/ime move` lets each character drag it elsewhere instead.
 
+## Returning a buff
+
+`ns.returns` in `Data.lua` lists, for each class that can buff a stranger, the buffs it may return,
+in order. The first one you know that fits the giver's class is offered; the buff they just gave
+you is skipped. Each entry has `spell` (the exact spell name), `short` (the toast's label), `fits`
+(`"all"` or a set of class tokens) and `why` (the tooltip's reason). `ns.manaUsers` is the set used
+for mana buffs. `ns.returnVerb` holds each class's word for the line once it lands ("Blessed",
+"Fortified", "Enlightened", "Marked"). `ns.medallion.returnRow` is the row's extra height.
+
 New defaults apply to characters that haven't changed that setting yet.
 
 ## Phrases

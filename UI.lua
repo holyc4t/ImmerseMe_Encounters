@@ -184,7 +184,7 @@ function ns:RefreshJournal()
         row.entry=e
         if e then
             row.who:SetText((e.demo and "[Preview] " or "")..ns.SafeText(e.name).."  -  "..age(e))
-            row.detail:SetText(e.spell.."  /  "..e.status)
+            row.detail:SetText(e.spell.."  /  "..e.status..(e.returned and ("  /  "..ns:ReturnLabel(e.returned)) or ""))
             if e.status=="new" then row.open:Show() else row.open:Hide() end
             row:Show()
         else row:Hide() end

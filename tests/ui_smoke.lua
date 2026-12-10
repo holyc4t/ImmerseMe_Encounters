@@ -27,3 +27,17 @@ test("ui: panels and slash commands", function()
 	eq(#sent,1,"demo does not send")
 	ns:OnCombat(); eq(journal:IsShown(),false,"combat hides journal")
 end)
+
+test("journal: shows a returned blessing", function()
+	local env = dofile("tests/mock_ui.lua")({ "Data.lua", "Core.lua", "Medallion.lua", "UI.lua" })
+	env.myClass = "PALADIN"
+	local e = env.ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	e.status, e.returned = "responded", "Blessing of Kings"
+	SlashCmdList.IMMERSEMEENCOUNTERS("journal")
+	local found
+	for _, w in ipairs(env.widgets) do
+		local v = rawget(w, "value")
+		if type(v) == "string" and v:find("Blessed · Kings", 1, true) then found = v end
+	end
+	ok(found, "journal line names the return")
+end)
