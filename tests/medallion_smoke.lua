@@ -536,3 +536,29 @@ test("return button: targets the full two-part name; the toast shows it", functi
 	eq(env.sent[1], { "THANK", "Enyrea" }, "the emote keeps the first name")
 	ok(ImmerseMeEncounters_Medallion.answer.value:find("Thanked Enyrea Moondew", 1, true), "answer line")
 end)
+
+test("return row: greys out live while a visible giver is out of range", function()
+	local env = MockUI(FILES)
+	UnitTokenFromGUID = function() return "nameplate3" end
+	env.units.nameplate3 = "Player-1-1"
+	env.inRange = 0
+	local m = paladin(env)
+	env.tick(0.5)
+	ok(m.returnRow.text.value:find("Kings · out of range", 1, true), "out of range: " .. m.returnRow.text.value)
+	eq(m.returnRow.text.color, { .698, .643, .533 }, "linen")
+	eq(attrs().type, "macro", "still clickable, the cast uses the name")
+	env.inRange = 1; env.tick(0.5)
+	ok(m.returnRow.text.value:find("Return Kings", 1, true), "back in range")
+end)
+
+test("return row: says so after the game refuses a stranger as out of range", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	ImmerseMeEncounters_Return:Click()
+	env.fire("UI_ERROR_MESSAGE", 51, "Out of range.")
+	ok(m.returnRow.text.value:find("Out of range — try again", 1, true), "explained: " .. m.returnRow.text.value)
+	eq(attrs().type, "macro", "still armed to try again")
+	ImmerseMeEncounters_Return:Click()
+	env.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", "Blessing of Kings")
+	ok(m.returnRow.text.value:find("Blessed Aeloria", 1, true), "then it lands")
+end)

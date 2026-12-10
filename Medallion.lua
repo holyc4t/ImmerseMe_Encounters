@@ -31,6 +31,9 @@ f:Hide()
 f.hovered, f.width, f.target, f.t, f.error, f.ribbonHeight = false, 0, 0, 0, false, M.ribbonHeight
 f.unlocked = false
 f.pick, f.rowUsable, f.answeredTop, f.returnDone = false, false, false, false
+-- returnFar: a visible giver is out of range now; returnMissed: the game just refused the cast
+-- as out of range. Both only change the row's words; the button stays armed to try again.
+f.returnFar, f.returnMissed, f.rangeT = false, false, 0
 
 -- The ribbon sits below the medallion's art, so it is a child at a lower level than `disc`.
 local ribbon = CreateFrame("Frame", nil, f)
@@ -218,10 +221,13 @@ local function paintRow()
         local tex = ns.SpellTexture(p.spell)
         rowIcon:SetTexture(tex)
         rowIcon:SetShown(tex ~= nil)
-        if rowIcon.SetDesaturated then rowIcon:SetDesaturated(not f.rowUsable) end
         rowText:SetPoint("LEFT", tex and ICON + 4 or 0, 0)
-        rowText:SetText("Return " .. p.short)
-        local c = f.rowUsable and GOLD or LINEN
+        local label, dim = "Return " .. p.short, not f.rowUsable
+        if f.returnMissed then label, dim = "Out of range — try again", true
+        elseif f.returnFar then label, dim = p.short .. " · out of range", true end
+        if rowIcon.SetDesaturated then rowIcon:SetDesaturated(dim) end
+        rowText:SetText(label)
+        local c = dim and LINEN or GOLD
         rowText:SetTextColor(c[1], c[2], c[3])
     end
     returnRow.usable = f.rowUsable
@@ -522,7 +528,7 @@ function ns:HideMedallion()
     f:SetMovable(false)
     buttons:Hide()
     if ns.DisarmReturn then ns:DisarmReturn() end
-    f.pick, f.answeredTop, f.returnDone = false, false, false
+    f.pick, f.answeredTop, f.returnDone, f.returnFar, f.returnMissed = false, false, false, false, false
     returnRow:Hide(); answer:Hide()
     if ownsTooltip() then GameTooltip:Hide() end
 end
@@ -534,7 +540,7 @@ function ns:ShowEncounter(e)
     f.entry, f.state, f.t, f.error, f.hovered = e, "arriving", 0, false, false
     edges(BRONZE)
     f.untilTime = GetTime() + self.db.promptSeconds   -- display time counts from arrival
-    f.answeredTop, f.returnDone = false, false
+    f.answeredTop, f.returnDone, f.returnFar, f.returnMissed, f.rangeT = false, false, false, false, 0
     local pick, usable = self:ReturnFor(e)
     f.pick, f.rowUsable = pick or false, usable == true
     f.ribbonHeight = M.ribbonHeight + (f.pick and ROW or 0); ribbon:SetHeight(f.ribbonHeight)
@@ -579,6 +585,27 @@ function ns:OnReturned(e)
     if f.answeredTop then edges(SAGE); f.state, f.t = "answered", 0 end
     local journal = ImmerseMeEncounters_Journal
     if journal and journal:IsShown() and self.RefreshJournal then self:RefreshJournal() end
+end
+
+-- The game refused the return as out of range: say so on the row; the button stays armed.
+function ns:OnReturnFailed(e)
+    if f.entry ~= e or not f:IsShown() or not f.pick or f.returnDone then return end
+    f.returnMissed = true
+    paintRow()
+end
+
+-- While the giver has a unit token (your target, a nameplate), read their range a few times a
+-- second and grey the row while they are too far. Coming into range also clears a refusal.
+local function checkRange()
+    local e, p = f.entry, f.pick
+    if not (e and p) or f.returnDone or e.demo then return end
+    local u = ns.GiverToken(e.guid)
+    local r = u and ns.SpellInRange(p.spell, u)
+    local far, missed = r == false, f.returnMissed and r ~= true
+    if far ~= f.returnFar or missed ~= f.returnMissed then
+        f.returnFar, f.returnMissed = far, missed
+        paintRow()
+    end
 end
 
 -- An encounter was just recorded: show it if nothing else is up and it is a quiet moment.
@@ -643,6 +670,8 @@ f:SetScript("OnDragStop", function()
 end)
 f:SetScript("OnUpdate", function(_, dt)
     if f.hovered and not pointerOver() then setHover(false) end
+    f.rangeT = f.rangeT + dt
+    if f.rangeT >= 0.2 then f.rangeT = 0; checkRange() end
     local step = f.state and states[f.state]
     if step then step(dt) end
 end)

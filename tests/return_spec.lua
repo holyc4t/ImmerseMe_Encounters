@@ -7,7 +7,7 @@ local function setup()
 	function InCombatLockdown() return w.combat end
 	function IsInInstance() return w.instance ~= nil, w.instance end
 	issecretvalue = nil
-	UnitClass, GetSpellInfo, IsUsableSpell, GetPlayerInfoByGUID, C_Spell, IsPlayerSpell = nil, nil, nil, nil, nil, nil
+	UnitClass, GetSpellInfo, IsUsableSpell, GetPlayerInfoByGUID, C_Spell, IsPlayerSpell, IsSpellInRange = nil, nil, nil, nil, nil, nil, nil
 	C_UnitAuras = { GetAuraDataByIndex = function() end }
 	C_ChatInfo = {}
 	function CreateFrame() return { RegisterEvent = function() end, SetScript = function() end } end
@@ -181,4 +181,30 @@ test("names: one name stays one name", function()
 	local buff = stranger(w, "Enyrea")
 	ns:Scan(true); buff(); ns:Scan(false)
 	eq(ns.FullName(ns:Latest()), "Enyrea")
+end)
+
+test("range: a spell's range on a unit, through C_Spell or the old call", function()
+	local ns = setup()
+	C_Spell = { IsSpellInRange = function(_, u) if u == "near" then return true elseif u == "far" then return false end end }
+	eq(ns.SpellInRange("Blessing of Kings", "near"), true); eq(ns.SpellInRange("Blessing of Kings", "far"), false)
+	eq(ns.SpellInRange("Blessing of Kings", "none"), nil, "unknown")
+	C_Spell = nil
+	IsSpellInRange = function(_, u) return u == "near" and 1 or 0 end
+	eq(ns.SpellInRange("Blessing of Kings", "near"), true); eq(ns.SpellInRange("Blessing of Kings", "far"), false)
+	IsSpellInRange = nil
+	eq(ns.SpellInRange("Blessing of Kings", "near"), nil, "no API")
+end)
+
+test("range: an out-of-range refusal right after the click is the return's", function()
+	local ns, w = setup(); game(w)
+	local e = ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	local failed
+	function ns:OnReturnFailed(entry) failed = entry end
+	ns.pendingReturn = { entry = e, spell = "Blessing of Kings", at = w.now }
+	eq(ns:ReturnRefused("Out of range."), e, "refused"); eq(failed, nil, "hook is the event's job")
+	eq(ns.pendingReturn, nil, "no longer pending")
+	ns.pendingReturn = { entry = e, spell = "Blessing of Kings", at = w.now }
+	eq(ns:ReturnRefused("Not enough mana"), nil, "another error")
+	w.now = w.now + 6
+	eq(ns:ReturnRefused("Out of range."), nil, "too late")
 end)

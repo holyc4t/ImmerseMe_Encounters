@@ -81,6 +81,7 @@ return function(files)
 	env.spells = {}
 	function UnitClass() return env.myClass, env.myClass end
 	C_Spell, IsPlayerSpell = nil, nil
+	function IsSpellInRange() return env.inRange end -- 1 in range, 0 out, nil unknown
 	function UnitExists(u) return u == "target" and env.hasTarget == true end
 	function GetSpellInfo(s) if env.spells[s] then return s end end
 	function IsUsableSpell(s) return env.spells[s] == true and not env.noMana, env.noMana == true end

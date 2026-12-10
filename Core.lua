@@ -416,6 +416,30 @@ function ns.SpellTexture(name)
     local ok,t=pcall(fn,name)
     return ok and t or nil
 end
+-- Is `spell` in range of `unit`? true, false, or nil when the client can't say.
+function ns.SpellInRange(spell,unit)
+    local fn=(C_Spell and C_Spell.IsSpellInRange) or IsSpellInRange
+    if not fn then return end
+    local ok,r=pcall(fn,spell,unit)
+    if not ok or r==nil then return end
+    if issecretvalue and issecretvalue(r) then return end
+    return r==true or r==1
+end
+-- A unit token for the giver, only to read their range (never to aim the cast: these change hands).
+function ns.GiverToken(guid)
+    if type(guid)~="string" then return end
+    if UnitTokenFromGUID then
+        local ok,u=pcall(UnitTokenFromGUID,guid)
+        u=ok and clean(u,"string")
+        if u then return u end
+    end
+    if UnitGUID then
+        for _,u in ipairs({"target","mouseover"}) do
+            local ok,g=pcall(UnitGUID,u)
+            if ok and clean(g,"string")==guid then return u end
+        end
+    end
+end
 -- The buff this player can return to the giver of `entry`, and whether there is mana for it.
 -- Nothing in combat, once returned or passed, or when the giver is known to be out of sight.
 -- A demo counts as a mage giver, so previews show the row.
@@ -437,6 +461,18 @@ function ns:ReturnLabel(spell)
     for _,e in ipairs(ns.returns[mine] or {}) do if e.spell==spell then short=e.short end end
     return (ns.returnVerb[mine] or "Returned").." · "..safeText(short)
 end
+-- The game refused the pending return as out of range (UI_ERROR_MESSAGE right after the click).
+local function outOfRange(msg)
+    if type(msg)~="string" then return false end
+    if msg==SPELL_FAILED_OUT_OF_RANGE or msg==ERR_OUT_OF_RANGE then return true end
+    return msg:lower():find("out of range",1,true)~=nil
+end
+function ns:ReturnRefused(msg)
+    local p=self.pendingReturn
+    if not p or GetTime()-p.at>RETURN_WINDOW or not outOfRange(msg) then return end
+    self.pendingReturn=nil
+    return p.entry
+end
 -- A cast of the pending return landed (UNIT_SPELLCAST_SUCCEEDED): mark the entry returned.
 function ns:ReturnCast(spellName)
     local p=self.pendingReturn
@@ -446,7 +482,7 @@ function ns:ReturnCast(spellName)
     return p.entry
 end
 local event=CreateFrame("Frame")
-for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","UNIT_AURA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED"}) do event:RegisterEvent(e) end
+for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","UNIT_AURA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED","UI_ERROR_MESSAGE"}) do event:RegisterEvent(e) end
 event:SetScript("OnEvent",function(_,e,unit,info,spellID)
     if e=="ADDON_LOADED" and unit==ADDON then ns:InitDB()
     elseif e=="PLAYER_ENTERING_WORLD" and ns.db then ns:Scan(true)
@@ -463,6 +499,10 @@ event:SetScript("OnEvent",function(_,e,unit,info,spellID)
         if ns.debug then ns:Feedback("Return: cast seen "..tostring(spell)) end
         local entry=spell and ns:ReturnCast(spell)
         if entry and ns.OnReturned then ns:OnReturned(entry) end
+    elseif e=="UI_ERROR_MESSAGE" and ns.pendingReturn then
+        -- args: errorType, message
+        local entry=ns:ReturnRefused(clean(info,"string"))
+        if entry and ns.OnReturnFailed then ns:OnReturnFailed(entry) end
     end
 end)
 
