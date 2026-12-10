@@ -1,7 +1,7 @@
--- ImmerseMe: Encounters. The encounter medallion: the Encounters emblem in a compass ring at the
--- left end of the minimap's lower edge, with a swallowtail ribbon that unfurls left to say who
--- blessed you. Hover it for worded buttons; the spell is in the tooltip.
--- Anchored to Minimap only; reads no other addon's frames.
+-- ImmerseMe: Encounters. The encounter toast: the Encounters emblem in a compass ring just above
+-- the action bars, left of centre, with a leather ribbon that unfurls right to say who blessed
+-- you, with what, and how to answer. The buttons are always there; hovering pauses the countdown.
+-- Anchored to UIParent's bottom centre; reads no other addon's frames.
 local _, ns = ...
 local MEDIA = "Interface\\AddOns\\ImmerseMe_Encounters\\Media\\"
 -- Spec tokens (docs/encounters-spec.md, section 2).
@@ -9,62 +9,72 @@ local BRONZE = {.443,.345,.216}
 local GOLD, LINEN = {.847,.729,.478}, {.698,.643,.533}
 local IVORY, SAGE = {.945,.878,.690}, {.576,.698,.604}
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t "
-local GAP, VERB_GAP = 10, 4       -- between worded buttons; between the name and "blessed you"
+local GAP, VERB_GAP = 4, 4        -- between buttons; between the name and "blessed you"
 local VERB = "blessed you"
 local M = ns.medallion
 local TAIL, TUCK = 11, 9          -- swallowtail width; how far the ribbon tucks under the medallion
--- Ribbon width around the text: 14 px for the notch on the left, 14 px hidden under the ring on
--- the right (the tuck plus the ring's overhang beyond the 30 px frame), 6 px breathing room.
+local INSET = 20                  -- text start: the tuck, the ring's overhang, 6 px breathing room
+-- Ribbon width around the widest line: INSET on the left, the tail and 3 px on the right.
 local PAD = 34
+local ANSWERED_HEIGHT = 22        -- one sage line once answered
+local BUTTON_HEIGHT, BUTTON_PAD = 14, 12
 local FADE_IN = 0.25              -- the medallion appears before the ribbon unfurls
 
-local f = CreateFrame("Frame", "ImmerseMeEncounters_Medallion", Minimap)
+local f = CreateFrame("Frame", "ImmerseMeEncounters_Medallion", UIParent)
 f:SetSize(M.size, M.size)
 f:SetFrameStrata("MEDIUM")
-f:SetScale(M.scale)               -- every size below is at 1:1; the whole medallion scales together
-f:SetFrameLevel(Minimap:GetFrameLevel() + 12)
+f:SetScale(M.scale)               -- every size below is at 1:1; the whole toast scales together
 f:EnableMouse(true)
 f:Hide()
-f.hovered, f.width, f.target, f.t, f.error = false, 0, 0, 0, false
+f.hovered, f.width, f.target, f.t, f.error, f.ribbonHeight = false, 0, 0, 0, false, M.ribbonHeight
+f.unlocked = false
 
 -- The ribbon sits below the medallion's art, so it is a child at a lower level than `disc`.
 local ribbon = CreateFrame("Frame", nil, f)
 ribbon:SetFrameLevel(f:GetFrameLevel() + 1)
-ribbon:SetPoint("RIGHT", f, "LEFT", TUCK, 0)
+ribbon:SetPoint("LEFT", f, "RIGHT", -TUCK, 0)
 ribbon:SetHeight(M.ribbonHeight)
 if ribbon.SetClipsChildren then ribbon:SetClipsChildren(true) end
 local tail = ribbon:CreateTexture(nil, "ARTWORK")
 tail:SetTexture(MEDIA .. "ribbon_tail")
-tail:SetSize(TAIL, M.ribbonHeight)
-tail:SetPoint("LEFT")
-local function band(layer, color, top)
-    local t = ribbon:CreateTexture(nil, layer)
-    t:SetColorTexture(color[1], color[2], color[3], 1)
-    t:SetPoint(top and "TOPLEFT" or "BOTTOMLEFT", tail, top and "TOPRIGHT" or "BOTTOMRIGHT")
-    t:SetPoint(top and "TOPRIGHT" or "BOTTOMRIGHT", ribbon, top and "TOPRIGHT" or "BOTTOMRIGHT")
-    return t
-end
+tail:SetTexCoord(1, 0, 0, 1)      -- the swallowtail points right
+tail:SetWidth(TAIL)
+tail:SetPoint("TOPRIGHT")
+tail:SetPoint("BOTTOMRIGHT")
 local ribbonBody = ribbon:CreateTexture(nil, "BACKGROUND")
 ribbonBody:SetTexture(MEDIA .. "ribbon_body")
-ribbonBody:SetPoint("TOPLEFT", tail, "TOPRIGHT")
-ribbonBody:SetPoint("BOTTOMRIGHT", ribbon, "BOTTOMRIGHT")
-local edgeTop, edgeBottom = band("BORDER", BRONZE, true), band("BORDER", BRONZE, false)
-edgeTop:SetHeight(1); edgeBottom:SetHeight(1)
-local name = ribbon:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-name:SetPoint("LEFT", TAIL + 3, 0)
-name:SetJustifyH("LEFT")
-name:SetWordWrap(false)
-name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-name:SetShadowOffset(1, -1)
+ribbonBody:SetPoint("TOPLEFT", ribbon, "TOPLEFT")
+ribbonBody:SetPoint("BOTTOMRIGHT", tail, "BOTTOMLEFT")
+local function band(top)
+    local t = ribbon:CreateTexture(nil, "BORDER")
+    t:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 1)
+    t:SetPoint(top and "TOPLEFT" or "BOTTOMLEFT", ribbon, top and "TOPLEFT" or "BOTTOMLEFT")
+    t:SetPoint(top and "TOPRIGHT" or "BOTTOMRIGHT", tail, top and "TOPLEFT" or "BOTTOMLEFT")
+    t:SetHeight(1)
+    return t
+end
+local edgeTop, edgeBottom = band(true), band(false)
+local function line(font, color, y)
+    local fs = ribbon:CreateFontString(nil, "OVERLAY", font)
+    fs:SetPoint("TOPLEFT", INSET, y)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    fs:SetTextColor(color[1], color[2], color[3])
+    fs:SetShadowOffset(1, -1)
+    return fs
+end
+-- Line 1: "Aeloria blessed you"; line 2: the spell; line 3: the buttons.
+local name = line("GameFontNormal", IVORY, -7)
 local verb = ribbon:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 verb:SetPoint("LEFT", name, "RIGHT", VERB_GAP, 0)
 verb:SetText(VERB)
-verb:SetTextColor(LINEN[1], LINEN[2], LINEN[3])
+verb:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 verb:SetShadowOffset(1, -1)
+local spell = line("GameFontHighlightSmall", LINEN, -21)
 local timer = ribbon:CreateTexture(nil, "OVERLAY")
 timer:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], .6)
 timer:SetHeight(1)
-timer:SetPoint("BOTTOMLEFT", TAIL, 1)
+timer:SetPoint("BOTTOMLEFT", INSET, 1)
 
 local disc = CreateFrame("Frame", nil, f)
 disc:SetFrameLevel(f:GetFrameLevel() + 3)
@@ -78,17 +88,17 @@ ring:SetTexture(MEDIA .. "medallion_ring")
 ring:SetSize(40, 40)
 ring:SetPoint("CENTER")
 local count = disc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-count:SetPoint("TOP", disc, "BOTTOM", 0, 2)
+count:SetPoint("TOP", disc, "BOTTOM", 0, -4)
 count:SetTextColor(LINEN[1], LINEN[2], LINEN[3])
 count:Hide()
 
--- The response buttons replace the name while the medallion is hovered.
+-- The answer buttons along the bottom of the ribbon.
 local buttons = CreateFrame("Frame", nil, ribbon)
-buttons:SetPoint("LEFT", TAIL + 2, 0)
-buttons:SetSize(1, M.ribbonHeight)
+buttons:SetPoint("BOTTOMLEFT", INSET, 5)
+buttons:SetSize(1, BUTTON_HEIGHT)
 buttons:Hide()
 
--- Worded buttons in the ribbon's own colours: gold words, ivory on hover; "x" (Pass) in linen.
+-- Hearthbound buttons, as in UI.lua's panels: gold words on bronze relief, ivory on hover.
 local ACTIONS = {
     { action = "THANK", label = "Thank", color = GOLD },
     { action = "BOW", label = "Bow", color = GOLD },
@@ -102,27 +112,39 @@ local function measure(fs)
     fs:SetWidth(0)
     return fs:GetStringWidth()
 end
+local function paint(b, hovered)
+    if b.SetBackdropColor then
+        if hovered then b:SetBackdropColor(.42, .31, .18, 1) else b:SetBackdropColor(.23, .18, .12, 1) end
+        if hovered then b:SetBackdropBorderColor(.75, .57, .30, 1) else b:SetBackdropBorderColor(.57, .43, .25, 1) end
+    end
+    local c = hovered and IVORY or b.color
+    b.text:SetTextColor(c[1], c[2], c[3])
+end
 local list = {}
 for i, a in ipairs(ACTIONS) do
-    local b = CreateFrame("Button", nil, buttons)
-    b:SetHeight(M.ribbonHeight)
-    b.action = a.action
+    local b = CreateFrame("Button", nil, buttons, "BackdropTemplate")
+    b:SetHeight(BUTTON_HEIGHT)
+    b.action, b.color = a.action, a.color
+    if b.SetBackdrop then
+        b:SetBackdrop({ bgFile = MEDIA .. "button_surface", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+    end
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.text:SetPoint("CENTER")
     b.text:SetText(a.label)
-    b.text:SetTextColor(a.color[1], a.color[2], a.color[3])
     b.text:SetShadowOffset(1, -1)
-    -- The words say what they do; the medallion's own tooltip stays up while pointing at them.
-    b:SetScript("OnEnter", function(self) self.text:SetTextColor(IVORY[1], IVORY[2], IVORY[3]) end)
-    b:SetScript("OnLeave", function(self) self.text:SetTextColor(a.color[1], a.color[2], a.color[3]) end)
+    paint(b, false)
+    -- The words say what they do; the toast's own tooltip stays up while pointing at them.
+    b:SetScript("OnEnter", function(self) paint(self, true) end)
+    b:SetScript("OnLeave", function(self) paint(self, false) end)
     b:SetScript("OnClick", function() respond(a.action) end)
     list[i] = b
 end
--- Lays the words out left to right; re-run on every show, once fonts are certainly loaded.
+-- Lays the buttons out left to right; re-run on every show, once fonts are certainly loaded.
 local function layoutButtons()
     local x = 0
     for i, b in ipairs(list) do
-        local w = measure(b.text) + 4
+        local w = measure(b.text) + BUTTON_PAD
         b:SetWidth(w)
         b:ClearAllPoints()
         b:SetPoint("LEFT", x, 0)
@@ -133,23 +155,24 @@ local function layoutButtons()
 end
 layoutButtons()
 
-f.ribbon, f.tail, f.name, f.verb, f.timer, f.icon, f.ring, f.count, f.disc, f.buttons =
-    ribbon, tail, name, verb, timer, icon, ring, count, disc, buttons
+f.ribbon, f.tail, f.name, f.verb, f.spell, f.timer, f.icon, f.ring, f.count, f.disc, f.buttons =
+    ribbon, tail, name, verb, spell, timer, icon, ring, count, disc, buttons
 
 local function setWidth(w)
     f.width = w
     ribbon:SetWidth(math.max(1, w))
     local a = math.max(0, math.min(1, (w - PAD) / 20 + 1))
-    name:SetAlpha(a); verb:SetAlpha(a)
-    -- Mouse area: the medallion plus the ribbon to its left.
-    if f.SetHitRectInsets then f:SetHitRectInsets(-(w - TUCK), 0, 0, 0) end
+    name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a)
+    -- Mouse area: the medallion plus the ribbon to its right (the ribbon is taller than the disc).
+    local over = math.max(0, (f.ribbonHeight - M.size) / 2)
+    if f.SetHitRectInsets then f:SetHitRectInsets(0, -math.max(0, w - TUCK), -over, -over) end
 end
 
 function ns:LayoutMedallion()
     f:ClearAllPoints()
-    -- A scaled frame reads its offsets in its own units: divide to stay on the arc.
-    local x, y = self:Placement(Minimap:GetWidth())
-    f:SetPoint("CENTER", Minimap, "CENTER", x / M.scale, y / M.scale)
+    -- A scaled frame reads its offsets in its own units: divide to stay where UIParent means.
+    local x, y = self:ToastOffset()
+    f:SetPoint("CENTER", UIParent, "BOTTOM", x / M.scale, y / M.scale)
 end
 
 function ns:RefreshMedallionCount()
@@ -162,6 +185,7 @@ local function edges(color)
     edgeTop:SetColorTexture(color[1], color[2], color[3], 1)
     edgeBottom:SetColorTexture(color[1], color[2], color[3], 1)
 end
+f.edges = edges
 local function ownsTooltip()
     if not GameTooltip then return false end
     if GameTooltip:IsOwned(f) then return true end
@@ -172,17 +196,17 @@ end
 function showTooltip()
     local e = f.entry
     if not e or not GameTooltip then return end
-    GameTooltip:SetOwner(f, "ANCHOR_LEFT")
+    GameTooltip:SetOwner(f, "ANCHOR_TOP")
     GameTooltip:AddLine("A passing kindness", 1, .82, 0)
     GameTooltip:AddDoubleLine("From", ns.SafeText(e.name), .5, .5, .5, 1, 1, 1)
-    local spell = e.icon and ("|T" .. e.icon .. ":14|t " .. e.spell) or e.spell
-    GameTooltip:AddDoubleLine("Blessing", spell, .5, .5, .5, 1, 1, 1)
+    local s = e.icon and ("|T" .. e.icon .. ":14|t " .. e.spell) or e.spell
+    GameTooltip:AddDoubleLine("Blessing", s, .5, .5, .5, 1, 1, 1)
     if e.demo then GameTooltip:AddLine("Preview: nothing is sent.", .5, .5, .5) end
     if f.error then GameTooltip:AddLine(f.error, IVORY[1], IVORY[2], IVORY[3], true) end
     GameTooltip:Show()
 end
 
--- The name gives way to the buttons while the pointer is over the medallion or its ribbon.
+-- Pointing anywhere at the toast pauses its countdown and shows the tooltip; nothing moves.
 local function setHover(on)
     if on and f.state ~= "open" and f.state ~= "arriving" then return end
     f.hovered = on
@@ -190,14 +214,12 @@ local function setHover(on)
         -- Hovering while it fades brings it back: keep at least a fade's worth of time.
         f.untilTime = math.max(f.untilTime or 0, GetTime() + M.fadeOut)
         f:SetAlpha(1)
-    end
-    buttons:SetShown(on)
-    name:SetShown(not on); verb:SetShown(not on)
-    if f.state == "open" then setWidth(on and math.max(f.target, f.buttonsWidth + PAD) or f.target) end
-    if on then showTooltip() elseif ownsTooltip() then GameTooltip:Hide() end
+        showTooltip()
+    elseif ownsTooltip() then GameTooltip:Hide() end
 end
 local function pointerOver()
-    return f:IsMouseOver(0, 0, -(f.width - TUCK), 0)
+    local over = math.max(0, (f.ribbonHeight - M.size) / 2)
+    return f:IsMouseOver(over, -over, 0, math.max(0, f.width - TUCK))
 end
 f:SetScript("OnEnter", function() setHover(true) end)
 f:SetScript("OnLeave", function() if not pointerOver() then setHover(false) end end)
@@ -211,12 +233,13 @@ function respond(action)
     if journal and journal:IsShown() and ns.RefreshJournal then ns:RefreshJournal() end
     if not ok then f.error = msg; showTooltip(); return end
     f.error, f.hovered = false, false
-    buttons:Hide()
     if ownsTooltip() then GameTooltip:Hide() end
-    name:Show(); verb:Show()
     if action == "dismiss" then f.state, f.t = "folding", 0; return end
-    verb:Hide()
-    name:SetText(CHECK .. ns.answered[action])
+    -- One sage line: "Thanked Aeloria".
+    buttons:Hide(); spell:Hide(); verb:Hide()
+    f.ribbonHeight = ANSWERED_HEIGHT; ribbon:SetHeight(ANSWERED_HEIGHT)
+    name:ClearAllPoints(); name:SetPoint("LEFT", INSET, 0)
+    name:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(e.name))
     name:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
     edges(SAGE)
     f.target = math.min(M.ribbonMax, measure(name) + PAD)
@@ -240,15 +263,20 @@ function ns:ShowEncounter(e)
     f.entry, f.state, f.t, f.error, f.hovered = e, "arriving", 0, false, false
     edges(BRONZE)
     f.untilTime = GetTime() + self.db.promptSeconds   -- display time counts from arrival
+    f.ribbonHeight = M.ribbonHeight; ribbon:SetHeight(M.ribbonHeight)
+    name:ClearAllPoints(); name:SetPoint("TOPLEFT", INSET, -7)
     name:SetText(self.SafeText(e.name))
-    name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-    name:Show(); verb:Show()
-    buttons:Hide()
+    name:SetTextColor(IVORY[1], IVORY[2], IVORY[3])
+    spell:SetText(e.icon and ("|T" .. e.icon .. ":12|t " .. e.spell) or e.spell)
+    name:Show(); verb:Show(); spell:Show()
     layoutButtons()
-    -- "Aeloria blessed you": a long name is truncated so the ribbon stays within ribbonMax.
-    local nameW, verbW = measure(name), measure(verb)
-    f.target = math.min(M.ribbonMax, nameW + VERB_GAP + verbW + PAD)
-    name:SetWidth(math.max(1, math.min(nameW + 2, M.ribbonMax - PAD - VERB_GAP - verbW)))
+    buttons:Show()
+    -- The widest line sets the width; a long name or spell is truncated to stay within ribbonMax.
+    local room = M.ribbonMax - PAD
+    local nameW, verbW, spellW = measure(name), measure(verb), measure(spell)
+    f.target = math.min(M.ribbonMax, math.max(nameW + VERB_GAP + verbW, spellW, f.buttonsWidth) + PAD)
+    name:SetWidth(math.max(1, math.min(nameW + 2, room - VERB_GAP - verbW)))
+    spell:SetWidth(math.max(1, math.min(spellW + 2, room)))
     setWidth(0)
     disc:SetAlpha(0)
     f:SetAlpha(1)
@@ -271,16 +299,13 @@ function states.arriving(dt)
     disc:SetAlpha(math.min(1, f.t / FADE_IN))
     local p = math.max(0, math.min(1, (f.t - FADE_IN) / M.unfurl))
     setWidth(f.target * ease(p))
-    if p >= 1 then
-        f.state = "open"
-        if f.hovered then setWidth(math.max(f.target, f.buttonsWidth + PAD)) end
-    end
+    if p >= 1 then f.state = "open" end
 end
 function states.open(dt)
-    if f.hovered then f.untilTime = f.untilTime + dt end
+    if f.hovered or f.unlocked then f.untilTime = f.untilTime + dt end
     local left = f.untilTime - GetTime()
     if left <= 0 then ns:HideMedallion(); return end
-    timer:SetWidth(math.max(1, (f.width - TAIL - TUCK - 2) * left / ns.db.promptSeconds))
+    timer:SetWidth(math.max(1, (f.width - PAD) * math.min(1, left / ns.db.promptSeconds)))
     f:SetAlpha(math.min(1, left / M.fadeOut))
 end
 function states.answered(dt)
@@ -300,5 +325,4 @@ f:SetScript("OnUpdate", function(_, dt)
     if step then step(dt) end
 end)
 
-Minimap:HookScript("OnSizeChanged", function() ns:LayoutMedallion() end)
 ns:LayoutMedallion()

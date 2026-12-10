@@ -1,6 +1,6 @@
 -- Runs under standalone Lua (tests/run.lua), not the WoW client.
 ---@diagnostic disable: undefined-global, undefined-field, lowercase-global
--- The encounter medallion with mock widgets: arrival, placement, fading, hover, responses, combat.
+-- The encounter toast with mock widgets: arrival, placement, fading, hover, responses, combat.
 local MockUI = dofile("tests/mock_ui.lua")
 local FILES = { "Data.lua", "Core.lua", "Medallion.lua", "UI.lua" }
 
@@ -13,13 +13,15 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	eq(m.name.value, "Aeloria", "name on the ribbon")
 	eq(m.verb.value, "blessed you", "says why it appeared")
 	ok(tostring(m.icon.texture):find("medallion_emblem$"), "the Encounters emblem, not the spell icon")
-	eq(m.point[2], Minimap, "anchored to the minimap")
+	eq(m.point[2], UIParent, "anchored to the screen, not the minimap"); eq(m.point[3], "BOTTOM", "bottom centre")
 	eq(m.scale, 1.15, "a little bigger than 1:1")
-	local px, py = env.ns:Placement(Minimap:GetWidth())
-	ok(math.abs(m.point[4] * m.scale - px) < 0.01 and math.abs(m.point[5] * m.scale - py) < 0.01, "offsets compensate the scale")
-	local full = 6 * 7 + 4 + 6 * 11 + 34 -- name + gap + "blessed you" + padding (notch, ring)
+	ok(math.abs(m.point[4] * m.scale + 300) < 0.01 and math.abs(m.point[5] * m.scale - 140) < 0.01, "offsets compensate the scale")
+	eq(m.spell.value, "|T135987:12|t Power Word: Fortitude", "spell on the second line")
+	-- widest line (name + gap + "blessed you", spell, button row) + padding (ring, tail), capped
+	local full = math.min(240, math.max(6 * 7 + 4 + 6 * 11, 6 * #m.spell.value, m.buttonsWidth) + 34)
 	env.tick(0.3); ok(m.ribbon.width > 0 and m.ribbon.width < full, "unfurling")
 	env.tick(0.6); eq(m.ribbon.width, full, "fully open")
+	eq(m.buttons:IsShown(), true, "buttons without hover")
 	env.hover(m, true)
 	ok(table.concat(GameTooltip.lines, "|"):find("|T135987:", 1, true), "spell icon in the tooltip")
 	env.hover(m, false)
@@ -27,18 +29,18 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	eq(e.status, "new", "still answerable"); eq(#env.sent, 0, "nothing sent")
 end)
 
-test("medallion: re-anchors when the minimap changes size", function()
-	local env = MockUI(FILES)
-	local m = ImmerseMeEncounters_Medallion
-	local x1 = m.point[4]
-	Minimap.width = 280; Minimap.scripts.OnSizeChanged(Minimap)
-	ok(math.abs(m.point[4] - 2 * x1) < 0.01, "moved out with the bigger minimap")
-end)
-
-test("medallion: long names cap the ribbon at 180 px", function()
+test("medallion: long names cap the ribbon at 240 px", function()
 	local env = MockUI(FILES)
 	env.ns:Record(string.rep("W", 40), "Fortitude", nil, false, "Player-1-1")
-	env.tick(1); eq(ImmerseMeEncounters_Medallion.ribbon.width, 180, "capped")
+	env.tick(1); eq(ImmerseMeEncounters_Medallion.ribbon.width, 240, "capped")
+end)
+
+test("toast: the button row always fits inside ribbonMax", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record(string.rep("W", 40), "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	ok(m.buttonsWidth + 34 <= env.ns.medallion.ribbonMax, "room for every button")
+	eq(m.buttons:IsShown(), true, "shown")
 end)
 
 test("medallion: silent in dungeons, but an explicit reply still shows", function()
@@ -60,16 +62,16 @@ test("medallion: waiting count on the ring", function()
 	eq(m.name.value, "A", "first stays"); eq(m.count.value, "1", "one waiting behind it")
 end)
 
-test("medallion: hover swaps the name for buttons and pauses the timer", function()
+test("medallion: hover pauses the timer and keeps the buttons", function()
 	local env = MockUI(FILES)
 	local m = ImmerseMeEncounters_Medallion
 	env.ns:Record("Aeloria", "Power Word: Fortitude", nil, false, "Player-1-1"); env.tick(1)
 	env.hover(m, true)
-	eq(m.buttons:IsShown(), true, "buttons"); eq(m.name:IsShown(), false, "name hidden")
+	eq(m.buttons:IsShown(), true, "buttons"); eq(m.name:IsShown(), true, "name stays")
 	ok(table.concat(GameTooltip.lines, "|"):find("A passing kindness"), "tooltip header")
 	ok(table.concat(GameTooltip.lines, "|"):find("Power Word: Fortitude"), "spell in tooltip")
 	env.tick(30); eq(m:IsShown(), true, "timer paused while hovered")
-	env.hover(m, false); eq(m.name:IsShown(), true, "name back")
+	env.hover(m, false); eq(m.buttons:IsShown(), true, "buttons stay")
 end)
 
 test("medallion: Thank answers, turns sage, folds", function()
@@ -145,8 +147,8 @@ test("review: a second encounter measures its name afresh (no truncation from th
 	local m = ImmerseMeEncounters_Medallion
 	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
 	env.ns:HideMedallion()
-	env.ns:ShowEncounter(env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
-	eq(m.ribbon.width, 6 * 7 + 4 + 6 * 11 + 34, "full width for the longer name")
+	env.ns:ShowEncounter(env.ns:Record("Aeloriaaaaaaaaaaaaaa", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
+	eq(m.ribbon.width, 6 * 20 + 4 + 6 * 11 + 34, "full width for the longer name")
 end)
 
 test("review: hovering while it unfurls still widens the ribbon for the buttons", function()

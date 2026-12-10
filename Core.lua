@@ -30,15 +30,13 @@ function ns:InitDB()
     if not ({auto=true,SAY=true,PARTY=true,RAID=true})[self.db.channel] then self.db.channel="auto" end
     self.db.minDuration = math.max(60,math.min(1800,self.db.minDuration))
     self.db.promptSeconds = math.max(5,math.min(30,self.db.promptSeconds))
-    self.db.nudgeX = math.max(-60,math.min(60,self.db.nudgeX))
-    self.db.nudgeY = math.max(-60,math.min(60,self.db.nudgeY))
 end
--- Medallion centre, offset from the minimap's centre, on the year arc's circle.
-function ns:Placement(minimapWidth)
+-- Toast medallion centre, offset from UIParent's BOTTOM point: the dragged position, else the default.
+function ns:ToastOffset()
     local m=self.medallion
-    local r,a=m.radius*minimapWidth/2,math.rad(m.angle)
-    local db=self.db or {}   -- laid out once at load, before saved variables exist
-    return r*math.cos(a)+(db.nudgeX or 0), r*math.sin(a)+(db.nudgeY or 0)
+    local pos=self.db and self.db.positions and self.db.positions.Toast   -- laid out once before saved variables exist
+    if type(pos)=="table" and type(pos[1])=="number" and type(pos[2])=="number" then return pos[1],pos[2] end
+    return m.toastX,m.toastY
 end
 -- Unanswered encounters other than the one on screen.
 function ns:Waiting(shown)
@@ -57,11 +55,6 @@ function ns:PopupAllowed()
         if kind=="party" or kind=="raid" then return false end
     end
     return true
-end
-function ns.ParseNudge(msg)
-    local x,y=tostring(msg or ""):match("^nudge%s+(%-?%d+)%s+(%-?%d+)$")
-    if not x then return nil end
-    return math.max(-60,math.min(60,tonumber(x))), math.max(-60,math.min(60,tonumber(y)))
 end
 function ns:Prune()
     local now = GetTime()
