@@ -21,9 +21,11 @@ ns.defaults = {
 - `includeGroup`: also prompt for buffs from your own party or raid.
 - `channel`: `auto`, `SAY`, `PARTY` or `RAID`.
 
-Where the toast sits by default is set by `ns.medallion` in `Data.lua`: `toastX`, `toastY` (the
-medallion's centre, in pixels from the bottom centre of the screen). `/ime move` lets each character
-drag it elsewhere instead.
+The toast sits beside the quest objectives tracker, on the side facing the middle of the screen,
+and follows the tracker if you move it in Edit Mode. `ns.medallion` in `Data.lua` sets `trackerGap`
+(pixels between the tracker and the medallion) and `trackerDrop` (how far below the tracker's top
+the medallion sits). `fallbackX`, `fallbackY` place it, from the screen's top-right corner, when
+there is no tracker. `/ime move` lets each character drag it elsewhere instead.
 
 New defaults apply to characters that haven't changed that setting yet.
 

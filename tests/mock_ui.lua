@@ -59,6 +59,7 @@ return function(files)
 		return w
 	end
 	UIParent = CreateFrame("Frame", "UIParent"); UIParent.width = 1024
+	ObjectiveTrackerFrame = nil -- tests that want a tracker make one
 	Minimap = CreateFrame("Frame", "Minimap", UIParent); Minimap.width = 140
 	GameTooltip = CreateFrame("GameTooltip", "GameTooltip", UIParent); GameTooltip.lines = {}
 	UISpecialFrames = {}; SlashCmdList = {}; tinsert = table.insert

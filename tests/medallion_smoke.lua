@@ -13,9 +13,9 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	eq(m.name.value, "Aeloria", "name on the ribbon")
 	eq(m.verb.value, "blessed you", "says why it appeared")
 	ok(tostring(m.icon.texture):find("medallion_emblem$"), "the Encounters emblem, not the spell icon")
-	eq(m.point[2], UIParent, "anchored to the screen, not the minimap"); eq(m.point[3], "BOTTOM", "bottom centre")
+	eq(m.point[2], UIParent, "anchored to the screen, not the minimap"); eq(m.point[3], "TOPRIGHT", "no tracker: fallback")
 	eq(m.scale, 1.15, "a little bigger than 1:1")
-	ok(math.abs(m.point[4] * m.scale + 190) < 0.01 and math.abs(m.point[5] * m.scale - 165) < 0.01, "offsets compensate the scale")
+	ok(math.abs(m.point[4] * m.scale + 328) < 0.01 and math.abs(m.point[5] * m.scale + 323) < 0.01, "offsets compensate the scale")
 	eq(m.spell.value, "|T135987:12|t Power Word: Fortitude", "spell on the second line")
 	-- widest line (name + gap + "blessed you", spell, button row) + padding (ring, tail), capped
 	local full = math.min(240, math.max(6 * 7 + 4 + 6 * 11, 6 * #m.spell.value, m.buttonsWidth) + 34)
@@ -126,7 +126,7 @@ test("toast: /ime move unlocks, drag saves, reset restores", function()
 	eq(env.ns.db.positions.Toast, { 500 * 1.15 - 512, 400 * 1.15 }, "saved, from the bottom centre")
 	SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, false, "locked"); eq(m:IsShown(), false, "hidden")
 	SlashCmdList.IMMERSEMEENCOUNTERS("reset")
-	eq(env.ns.db.positions.Toast, nil, "cleared"); ok(math.abs(m.point[4] * m.scale + 190) < .01, "default again")
+	eq(env.ns.db.positions.Toast, nil, "cleared"); eq(m.point[3], "TOPRIGHT", "default again")
 end)
 
 test("toast: no unlocking in combat; combat re-locks", function()
@@ -210,8 +210,73 @@ test("review: combat mid-drag stops the move and leaves nothing user-placed", fu
 	eq(stopped, true, "move stopped"); eq(placed, false, "not user-placed")
 end)
 
-test("review: the default toast clears the default chat frame (right of x = -220)", function()
+-- A stand-in for the client's ObjectiveTrackerFrame with fixed edges (UIParent is 2133 wide here).
+local function tracker(left, right, top, shown, scale)
+	UIParent.width = 2133
+	local t = CreateFrame("Frame", "ObjectiveTrackerFrame", UIParent)
+	t.GetLeft = function() return left end
+	t.GetRight = function() return right end
+	t.GetTop = function() return top end
+	t.GetEffectiveScale = function() return scale or 1 end
+	UIParent.GetEffectiveScale = function() return 1 end
+	if shown == false then t:Hide() end
+	return t
+end
+
+test("toast: beside a tracker on the right, unfurling left", function()
 	local env = MockUI(FILES)
-	local M = env.ns.medallion
-	ok(M.toastX - 20 * M.scale > -220, "medallion's left edge right of the chat box")
+	local m = ImmerseMeEncounters_Medallion
+	tracker(1828, 2088, 899)
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	local x, y = env.ns.TrackerPlacement(1828, 2088, 899, 2133)
+	eq({ m.point[1], m.point[2], m.point[3] }, { "CENTER", UIParent, "BOTTOMLEFT" }, "anchored from the bottom left")
+	ok(math.abs(m.point[4] * m.scale - x) < .01 and math.abs(m.point[5] * m.scale - y) < .01, "next to the tracker")
+	eq(m.dir, -1, "ribbon unfurls left"); eq(m.ribbon.point[1], "RIGHT", "ribbon hangs off the medallion's left")
+end)
+
+test("toast: a tracker on the left mirrors it", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(40, 300, 899)
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	eq(m.dir, 1, "ribbon unfurls right"); eq(m.ribbon.point[1], "LEFT", "ribbon off the medallion's right")
+end)
+
+test("toast: follows the tracker when Edit Mode moves it", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local t = tracker(1828, 2088, 899)
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1"); env.tick(1); env.ns:HideMedallion()
+	t.GetTop = function() return 600 end
+	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2"); env.tick(1)
+	ok(math.abs(m.point[5] * m.scale - (600 - 22)) < .01, "moved down with it")
+end)
+
+test("toast: a hidden tracker falls back under the minimap", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(1828, 2088, 899, false)
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1")
+	eq(m.point[3], "TOPRIGHT", "fallback"); eq(m.dir, -1, "unfurls left")
+end)
+
+test("toast: a scaled tracker's edges are converted to UIParent units", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(2000, 2300, 1000, true, 0.8)
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1")
+	local x, y = env.ns.TrackerPlacement(1600, 1840, 800, 2133)
+	ok(math.abs(m.point[4] * m.scale - x) < .01 and math.abs(m.point[5] * m.scale - y) < .01, "converted")
+end)
+
+test("toast: a dragged position wins and picks the direction by screen half", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(1828, 2088, 899)
+	env.ns.db.positions.Toast = { -400, 300 }
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1")
+	eq(m.point[3], "BOTTOM", "saved anchor"); eq(m.dir, 1, "left half unfurls right")
+	env.ns:HideMedallion(); env.ns.db.positions.Toast = { 400, 300 }
+	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2")
+	eq(m.dir, -1, "right half unfurls left")
 end)

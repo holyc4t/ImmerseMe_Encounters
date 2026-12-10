@@ -31,12 +31,19 @@ function ns:InitDB()
     self.db.minDuration = math.max(60,math.min(1800,self.db.minDuration))
     self.db.promptSeconds = math.max(5,math.min(30,self.db.promptSeconds))
 end
--- Toast medallion centre, offset from UIParent's BOTTOM point: the dragged position, else the default.
+-- The dragged toast position (medallion centre, offset from UIParent's BOTTOM point), or nothing.
 function ns:ToastOffset()
-    local m=self.medallion
     local pos=self.db and self.db.positions and self.db.positions.Toast   -- laid out once before saved variables exist
     if type(pos)=="table" and type(pos[1])=="number" and type(pos[2])=="number" then return pos[1],pos[2] end
-    return m.toastX,m.toastY
+end
+-- Medallion centre (UIParent units from BOTTOMLEFT) beside the tracker's edge that faces the middle
+-- of the screen, and the ribbon's direction: -1 unfurls left (tracker on the right), 1 unfurls right.
+function ns.TrackerPlacement(left,right,top,screenWidth)
+    local m=ns.medallion
+    local half=m.size*m.scale/2
+    local y=top-m.trackerDrop
+    if (left+right)/2>screenWidth/2 then return left-m.trackerGap-half,y,-1 end
+    return right+m.trackerGap+half,y,1
 end
 -- Unanswered encounters other than the one on screen.
 function ns:Waiting(shown)

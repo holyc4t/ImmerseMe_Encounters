@@ -1,7 +1,7 @@
--- ImmerseMe: Encounters. The encounter toast: the Encounters emblem in a compass ring just above
--- the action bars, left of centre, with a leather ribbon that unfurls right to say who blessed
--- you, with what, and how to answer. The buttons are always there; hovering pauses the countdown.
--- Anchored to UIParent's bottom centre; reads no other addon's frames.
+-- ImmerseMe: Encounters. The encounter toast: the Encounters emblem in a compass ring beside the
+-- quest objectives tracker, with a leather ribbon that unfurls towards the middle of the screen to
+-- say who blessed you, with what, and how to answer. The buttons are always there; hovering pauses
+-- the countdown. Anchored to UIParent; reads only the client's ObjectiveTrackerFrame edges.
 local _, ns = ...
 local MEDIA = "Interface\\AddOns\\ImmerseMe_Encounters\\Media\\"
 -- Spec tokens (docs/encounters-spec.md, section 2).
@@ -13,8 +13,8 @@ local GAP, VERB_GAP = 4, 4        -- between buttons; between the name and "bles
 local VERB = "blessed you"
 local M = ns.medallion
 local TAIL, TUCK = 11, 9          -- swallowtail width; how far the ribbon tucks under the medallion
-local INSET = 20                  -- text start: the tuck, the ring's overhang, 6 px breathing room
--- Ribbon width around the widest line: INSET on the left, the tail and 3 px on the right.
+local INSET = 20                  -- the medallion's side: the tuck, the ring's overhang, 6 px breathing room
+-- Ribbon width around the widest line: INSET on the medallion's side, the tail and 3 px on the other.
 local PAD = 34
 local ANSWERED_HEIGHT = 22        -- one sage line once answered
 local BUTTON_HEIGHT, BUTTON_PAD = 14, 12
@@ -32,31 +32,23 @@ f.unlocked = false
 -- The ribbon sits below the medallion's art, so it is a child at a lower level than `disc`.
 local ribbon = CreateFrame("Frame", nil, f)
 ribbon:SetFrameLevel(f:GetFrameLevel() + 1)
-ribbon:SetPoint("LEFT", f, "RIGHT", -TUCK, 0)
 ribbon:SetHeight(M.ribbonHeight)
 if ribbon.SetClipsChildren then ribbon:SetClipsChildren(true) end
 local tail = ribbon:CreateTexture(nil, "ARTWORK")
 tail:SetTexture(MEDIA .. "ribbon_tail")
-tail:SetTexCoord(1, 0, 0, 1)      -- the swallowtail points right
 tail:SetWidth(TAIL)
-tail:SetPoint("TOPRIGHT")
-tail:SetPoint("BOTTOMRIGHT")
 local ribbonBody = ribbon:CreateTexture(nil, "BACKGROUND")
 ribbonBody:SetTexture(MEDIA .. "ribbon_body")
-ribbonBody:SetPoint("TOPLEFT", ribbon, "TOPLEFT")
-ribbonBody:SetPoint("BOTTOMRIGHT", tail, "BOTTOMLEFT")
-local function band(top)
+local function band()
     local t = ribbon:CreateTexture(nil, "BORDER")
     t:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 1)
-    t:SetPoint(top and "TOPLEFT" or "BOTTOMLEFT", ribbon, top and "TOPLEFT" or "BOTTOMLEFT")
-    t:SetPoint(top and "TOPRIGHT" or "BOTTOMRIGHT", tail, top and "TOPLEFT" or "BOTTOMLEFT")
     t:SetHeight(1)
     return t
 end
-local edgeTop, edgeBottom = band(true), band(false)
-local function line(font, color, y)
+local edgeTop, edgeBottom = band(), band()
+-- Anchors that depend on the ribbon's direction are set in applyDirection.
+local function line(font, color)
     local fs = ribbon:CreateFontString(nil, "OVERLAY", font)
-    fs:SetPoint("TOPLEFT", INSET, y)
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
     fs:SetTextColor(color[1], color[2], color[3])
@@ -64,17 +56,16 @@ local function line(font, color, y)
     return fs
 end
 -- Line 1: "Aeloria blessed you"; line 2: the spell; line 3: the buttons.
-local name = line("GameFontNormal", IVORY, -7)
+local name = line("GameFontNormal", IVORY)
 local verb = ribbon:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 verb:SetPoint("LEFT", name, "RIGHT", VERB_GAP, 0)
 verb:SetText(VERB)
 verb:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 verb:SetShadowOffset(1, -1)
-local spell = line("GameFontHighlightSmall", LINEN, -21)
+local spell = line("GameFontHighlightSmall", LINEN)
 local timer = ribbon:CreateTexture(nil, "OVERLAY")
 timer:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], .6)
 timer:SetHeight(1)
-timer:SetPoint("BOTTOMLEFT", INSET, 1)
 
 local disc = CreateFrame("Frame", nil, f)
 disc:SetFrameLevel(f:GetFrameLevel() + 3)
@@ -94,7 +85,6 @@ count:Hide()
 
 -- The answer buttons along the bottom of the ribbon.
 local buttons = CreateFrame("Frame", nil, ribbon)
-buttons:SetPoint("BOTTOMLEFT", INSET, 5)
 buttons:SetSize(1, BUTTON_HEIGHT)
 buttons:Hide()
 
@@ -158,21 +148,74 @@ layoutButtons()
 f.ribbon, f.tail, f.name, f.verb, f.spell, f.timer, f.icon, f.ring, f.count, f.disc, f.buttons =
     ribbon, tail, name, verb, spell, timer, icon, ring, count, disc, buttons
 
+-- dir 1: the ribbon hangs off the medallion's right and unfurls right; -1: off its left, unfurling
+-- left. The swallowtail is always at the far end; text starts after whichever end is on the left.
+local function applyDirection(dir)
+    f.dir = dir
+    local right = dir == 1
+    local inner, outer = right and "LEFT" or "RIGHT", right and "RIGHT" or "LEFT"
+    f.inset = right and INSET or TAIL + 3
+    ribbon:ClearAllPoints()
+    if right then ribbon:SetPoint("LEFT", f, "RIGHT", -TUCK, 0) else ribbon:SetPoint("RIGHT", f, "LEFT", TUCK, 0) end
+    tail:ClearAllPoints(); tail:SetPoint("TOP" .. outer); tail:SetPoint("BOTTOM" .. outer)
+    if right then tail:SetTexCoord(1, 0, 0, 1) else tail:SetTexCoord(0, 1, 0, 1) end
+    ribbonBody:ClearAllPoints()
+    ribbonBody:SetPoint("TOP" .. inner, ribbon, "TOP" .. inner)
+    ribbonBody:SetPoint("BOTTOM" .. outer, tail, "BOTTOM" .. inner)
+    for _, e in ipairs({ { edgeTop, "TOP" }, { edgeBottom, "BOTTOM" } }) do
+        e[1]:ClearAllPoints()
+        e[1]:SetPoint(e[2] .. inner, ribbon, e[2] .. inner)
+        e[1]:SetPoint(e[2] .. outer, tail, e[2] .. inner)
+    end
+    name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, -7)
+    spell:ClearAllPoints(); spell:SetPoint("TOPLEFT", f.inset, -21)
+    timer:ClearAllPoints(); timer:SetPoint("BOTTOMLEFT", f.inset, 1)
+    buttons:ClearAllPoints(); buttons:SetPoint("BOTTOMLEFT", f.inset, 5)
+end
+
 local function setWidth(w)
     f.width = w
     ribbon:SetWidth(math.max(1, w))
     local a = math.max(0, math.min(1, (w - PAD) / 20 + 1))
     name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a)
-    -- Mouse area: the medallion plus the ribbon to its right (the ribbon is taller than the disc).
-    local over = math.max(0, (f.ribbonHeight - M.size) / 2)
-    if f.SetHitRectInsets then f:SetHitRectInsets(0, -math.max(0, w - TUCK), -over, -over) end
+    -- Mouse area: the medallion plus the ribbon beside it (the ribbon is taller than the disc).
+    local over, reach = math.max(0, (f.ribbonHeight - M.size) / 2), math.max(0, w - TUCK)
+    if f.SetHitRectInsets then
+        if f.dir == 1 then f:SetHitRectInsets(0, -reach, -over, -over) else f:SetHitRectInsets(-reach, 0, -over, -over) end
+    end
 end
 
+-- The client's objectives tracker edges in UIParent units, or nothing when it isn't there.
+local function trackerEdges()
+    local t = ObjectiveTrackerFrame
+    if not t or not t:IsShown() then return end
+    local l, r, top = t:GetLeft(), t:GetRight(), t:GetTop()
+    if not (l and r and top) then return end
+    local ts, us = t:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local k = (type(ts) == "number" and type(us) == "number" and us > 0) and ts / us or 1
+    return l * k, r * k, top * k
+end
+
+-- Worked out afresh at every show, so moving the tracker in Edit Mode needs no reload.
+-- A scaled frame reads its offsets in its own units: divide to stay where UIParent means.
 function ns:LayoutMedallion()
     f:ClearAllPoints()
-    -- A scaled frame reads its offsets in its own units: divide to stay where UIParent means.
+    local s = M.scale
     local x, y = self:ToastOffset()
-    f:SetPoint("CENTER", UIParent, "BOTTOM", x / M.scale, y / M.scale)
+    if x then   -- dragged with /ime move: unfurl towards the middle of the screen
+        f:SetPoint("CENTER", UIParent, "BOTTOM", x / s, y / s)
+        applyDirection(x < 0 and 1 or -1)
+        return
+    end
+    local l, r, top = trackerEdges()
+    if l then
+        local cx, cy, dir = self.TrackerPlacement(l, r, top, UIParent:GetWidth())
+        f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx / s, cy / s)
+        applyDirection(dir)
+        return
+    end
+    f:SetPoint("CENTER", UIParent, "TOPRIGHT", M.fallbackX / s, M.fallbackY / s)
+    applyDirection(-1)
 end
 
 function ns:RefreshMedallionCount()
@@ -218,8 +261,9 @@ local function setHover(on)
     elseif ownsTooltip() then GameTooltip:Hide() end
 end
 local function pointerOver()
-    local over = math.max(0, (f.ribbonHeight - M.size) / 2)
-    return f:IsMouseOver(over, -over, 0, math.max(0, f.width - TUCK))
+    local over, reach = math.max(0, (f.ribbonHeight - M.size) / 2), math.max(0, f.width - TUCK)
+    if f.dir == 1 then return f:IsMouseOver(over, -over, 0, reach) end
+    return f:IsMouseOver(over, -over, -reach, 0)
 end
 f:SetScript("OnEnter", function() setHover(true) end)
 f:SetScript("OnLeave", function() if not pointerOver() then setHover(false) end end)
@@ -238,7 +282,7 @@ function respond(action)
     -- One sage line: "Thanked Aeloria".
     buttons:Hide(); spell:Hide(); verb:Hide()
     f.ribbonHeight = ANSWERED_HEIGHT; ribbon:SetHeight(ANSWERED_HEIGHT)
-    name:ClearAllPoints(); name:SetPoint("LEFT", INSET, 0)
+    name:ClearAllPoints(); name:SetPoint("LEFT", f.inset, 0)
     name:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(e.name))
     name:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
     edges(SAGE)
@@ -270,7 +314,7 @@ function ns:ShowEncounter(e)
     edges(BRONZE)
     f.untilTime = GetTime() + self.db.promptSeconds   -- display time counts from arrival
     f.ribbonHeight = M.ribbonHeight; ribbon:SetHeight(M.ribbonHeight)
-    name:ClearAllPoints(); name:SetPoint("TOPLEFT", INSET, -7)
+    name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, -7)
     name:SetText(self.SafeText(e.name))
     name:SetTextColor(IVORY[1], IVORY[2], IVORY[3])
     spell:SetText(e.icon and ("|T" .. e.icon .. ":12|t " .. e.spell) or e.spell)

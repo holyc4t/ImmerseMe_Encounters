@@ -12,8 +12,8 @@ targets or casts on its own.
 
 ## What it does
 
-- **A passing kindness.** When another player gives you a lasting buff, a small toast appears just
-  above your action bars: *Aeloria blessed you*, the spell, and buttons to **Thank**, **Bow**,
+- **A passing kindness.** When another player gives you a lasting buff, a small toast slides out
+  beside your quest objectives, on the side facing the middle of the screen: *Aeloria blessed you*, the spell, and buttons to **Thank**, **Bow**,
   **Whisper** or pass (**x**). Hover it to pause the countdown. Let it fade and the encounter waits
   in the journal.
 - **Dialogue compass.** Greet, Ready, Thanks, Farewell, Rest, Mana, Wait and Help. Pick a phrase,
