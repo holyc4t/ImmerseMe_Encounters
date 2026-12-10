@@ -116,15 +116,25 @@ test("medallion: combat mid-hover hides everything and nothing comes back by its
 	env.combat = false; env.tick(5); eq(m:IsShown(), false, "not back after combat")
 end)
 
-test("medallion: /ime nudge moves it and /ime reset puts it back", function()
+test("toast: /ime move unlocks, drag saves, reset restores", function()
 	local env = MockUI(FILES)
 	local m = ImmerseMeEncounters_Medallion
-	local x0 = m.point[4]
-	SlashCmdList.IMMERSEMEENCOUNTERS("nudge 10 -4")
-	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 10, -4 }, "saved")
-	ok(math.abs((m.point[4] - x0) * m.scale - 10) < 0.01, "moved 10 minimap pixels now, no reload")
+	SlashCmdList.IMMERSEMEENCOUNTERS("move")
+	eq(m.unlocked, true, "unlocked"); eq(m:IsShown(), true, "demo shown to drag")
+	env.tick(60); eq(m:IsShown(), true, "no timeout while unlocked")
+	m.scripts.OnDragStop(m)  -- mock GetCenter = 500,400; UIParent width 1024
+	eq(env.ns.db.positions.Toast, { 500 * 1.15 - 512, 400 * 1.15 }, "saved, from the bottom centre")
+	SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, false, "locked"); eq(m:IsShown(), false, "hidden")
 	SlashCmdList.IMMERSEMEENCOUNTERS("reset")
-	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 0, 0 }, "reset")
+	eq(env.ns.db.positions.Toast, nil, "cleared"); ok(math.abs(m.point[4] * m.scale + 300) < .01, "default again")
+end)
+
+test("toast: no unlocking in combat; combat re-locks", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.combat = true; SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, false, "refused")
+	env.combat = false; SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, true, "unlocked")
+	env.combat = true; env.ns:OnCombat(); eq(m.unlocked, false, "re-locked"); eq(m:IsShown(), false, "hidden")
 end)
 
 test("medallion: hover shows worded buttons; a preview is marked in the tooltip only", function()

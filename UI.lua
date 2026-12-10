@@ -261,16 +261,17 @@ SlashCmdList.IMMERSEMEENCOUNTERS=function(msg)
         local e=ns:Record("Aeloria","Power Word: Fortitude",nil,true); ns:ShowEncounter(e)
     elseif msg=="status" then ns:Status()
     elseif msg=="debug" then ns.debug=not ns.debug; ns:Feedback("Buff diagnostics "..(ns.debug and "ON" or "OFF"))
-    elseif msg:match("^nudge") then
-        local x,y=ns.ParseNudge(msg)
-        if not x then ns:Feedback("Usage: /ime nudge <x> <y> (-60 to 60; 0 0 resets)"); return end
-        ns.db.nudgeX,ns.db.nudgeY=x,y; ns:LayoutMedallion()
-        ns:Feedback(("Medallion moved to %d, %d."):format(x,y))
+    elseif msg=="move" then
+        local locking=ImmerseMeEncounters_Medallion.unlocked
+        local ok,why=ns:SetToastUnlocked(not locking)
+        if not ok then ns:Feedback(why)
+        elseif locking then ns:Feedback("Toast locked.")
+        else ns:Feedback("Drag the toast, then /ime move again to lock it.") end
     elseif msg=="reset" then
-        ns.db.positions={}; ns.db.nudgeX,ns.db.nudgeY=0,0; ns:LayoutMedallion()
-        ns:Feedback("Medallion back in place; panel positions reset after /reload.")
+        ns.db.positions={}; ns:LayoutMedallion()
+        ns:Feedback("Toast back in place; panel positions reset after /reload.")
     elseif msg=="help" then
-        ns:Feedback("/ime - dialogue | /ime journal | /ime reply | /ime settings | /ime demo | /ime status | /ime debug | /ime nudge <x> <y> | /ime reset")
+        ns:Feedback("/ime - dialogue | /ime journal | /ime reply | /ime settings | /ime demo | /ime status | /ime debug | /ime move | /ime reset")
     elseif msg=="" then ImmerseMeEncounters_ToggleDialogue()
     else ns:Feedback("Unknown command. Try /ime help.") end
 end

@@ -251,7 +251,8 @@ end
 
 function ns:HideMedallion()
     f:Hide()
-    f.entry, f.state, f.hovered = nil, nil, false
+    f.entry, f.state, f.hovered, f.unlocked = nil, nil, false, false
+    f:SetMovable(false)
     buttons:Hide()
     if ownsTooltip() then GameTooltip:Hide() end
 end
@@ -319,6 +320,31 @@ function states.folding(dt)
     if p >= 1 then ns:HideMedallion() end
 end
 f.states = states
+
+-- /ime move: a preview toast with ivory edges that can be dragged; no countdown until locked.
+-- Hiding the toast (locking, an answer, combat) always locks it again.
+function ns:SetToastUnlocked(on)
+    if not on then self:HideMedallion(); return true end
+    if self.InCombat() then return false, "Try again after combat." end
+    self:ShowEncounter(self:Record("Aeloria", "Power Word: Fortitude", nil, true))
+    f.unlocked = true
+    f:SetMovable(true)
+    edges(IVORY)
+    return true
+end
+f:RegisterForDrag("LeftButton")
+f:SetScript("OnDragStart", function() if f.unlocked then f:StartMoving() end end)
+f:SetScript("OnDragStop", function()
+    if not f.unlocked then return end
+    f:StopMovingOrSizing()
+    if f.SetUserPlaced then f:SetUserPlaced(false) end   -- the saved variable owns the position
+    local cx, cy = f:GetCenter()
+    if cx and cy and ns.db then
+        -- GetCenter is in the toast's scaled units; store UIParent units from its bottom centre.
+        ns.db.positions.Toast = { cx * M.scale - UIParent:GetWidth() / 2, cy * M.scale }
+        ns:LayoutMedallion()
+    end
+end)
 f:SetScript("OnUpdate", function(_, dt)
     if f.hovered and not pointerOver() then setHover(false) end
     local step = f.state and states[f.state]
