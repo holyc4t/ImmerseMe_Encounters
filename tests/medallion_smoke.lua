@@ -1,6 +1,6 @@
 -- Runs under standalone Lua (tests/run.lua), not the WoW client.
 ---@diagnostic disable: undefined-global, undefined-field, lowercase-global
--- The encounter medallion with mock widgets: arrival, placement, fading, hover, responses, combat.
+-- The encounter toast with mock widgets: arrival, placement, fading, hover, responses, combat.
 local MockUI = dofile("tests/mock_ui.lua")
 local FILES = { "Data.lua", "Core.lua", "Medallion.lua", "UI.lua" }
 
@@ -13,13 +13,15 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	eq(m.name.value, "Aeloria", "name on the ribbon")
 	eq(m.verb.value, "blessed you", "says why it appeared")
 	ok(tostring(m.icon.texture):find("medallion_emblem$"), "the Encounters emblem, not the spell icon")
-	eq(m.point[2], Minimap, "anchored to the minimap")
+	eq(m.point[2], UIParent, "anchored to the screen, not the minimap"); eq(m.point[3], "TOPRIGHT", "no tracker: fallback")
 	eq(m.scale, 1.15, "a little bigger than 1:1")
-	local px, py = env.ns:Placement(Minimap:GetWidth())
-	ok(math.abs(m.point[4] * m.scale - px) < 0.01 and math.abs(m.point[5] * m.scale - py) < 0.01, "offsets compensate the scale")
-	local full = 6 * 7 + 4 + 6 * 11 + 34 -- name + gap + "blessed you" + padding (notch, ring)
+	ok(math.abs(m.point[4] * m.scale + 328) < 0.01 and math.abs(m.point[5] * m.scale + 323) < 0.01, "offsets compensate the scale")
+	eq(m.spell.value, "|T135987:12|t Power Word: Fortitude", "spell on the second line")
+	-- widest line (name + gap + "blessed you", spell, button row) + padding (ring, tail), capped
+	local full = math.min(260, math.max(6 * 7 + 4 + 6 * 11 + 22, 6 * #m.spell.value, m.buttonsWidth) + 45)
 	env.tick(0.3); ok(m.ribbon.width > 0 and m.ribbon.width < full, "unfurling")
 	env.tick(0.6); eq(m.ribbon.width, full, "fully open")
+	eq(m.buttons:IsShown(), true, "buttons without hover")
 	env.hover(m, true)
 	ok(table.concat(GameTooltip.lines, "|"):find("|T135987:", 1, true), "spell icon in the tooltip")
 	env.hover(m, false)
@@ -27,18 +29,18 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	eq(e.status, "new", "still answerable"); eq(#env.sent, 0, "nothing sent")
 end)
 
-test("medallion: re-anchors when the minimap changes size", function()
-	local env = MockUI(FILES)
-	local m = ImmerseMeEncounters_Medallion
-	local x1 = m.point[4]
-	Minimap.width = 280; Minimap.scripts.OnSizeChanged(Minimap)
-	ok(math.abs(m.point[4] - 2 * x1) < 0.01, "moved out with the bigger minimap")
-end)
-
-test("medallion: long names cap the ribbon at 180 px", function()
+test("medallion: long names cap the ribbon at 260 px", function()
 	local env = MockUI(FILES)
 	env.ns:Record(string.rep("W", 40), "Fortitude", nil, false, "Player-1-1")
-	env.tick(1); eq(ImmerseMeEncounters_Medallion.ribbon.width, 180, "capped")
+	env.tick(1); eq(ImmerseMeEncounters_Medallion.ribbon.width, 260, "capped")
+end)
+
+test("toast: the button row always fits inside ribbonMax", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record(string.rep("W", 40), "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	ok(m.buttonsWidth + 45 <= env.ns.medallion.ribbonMax, "room for every button")
+	eq(m.buttons:IsShown(), true, "shown")
 end)
 
 test("medallion: silent in dungeons, but an explicit reply still shows", function()
@@ -60,16 +62,16 @@ test("medallion: waiting count on the ring", function()
 	eq(m.name.value, "A", "first stays"); eq(m.count.value, "1", "one waiting behind it")
 end)
 
-test("medallion: hover swaps the name for buttons and pauses the timer", function()
+test("medallion: hover pauses the timer and keeps the buttons", function()
 	local env = MockUI(FILES)
 	local m = ImmerseMeEncounters_Medallion
 	env.ns:Record("Aeloria", "Power Word: Fortitude", nil, false, "Player-1-1"); env.tick(1)
 	env.hover(m, true)
-	eq(m.buttons:IsShown(), true, "buttons"); eq(m.name:IsShown(), false, "name hidden")
+	eq(m.buttons:IsShown(), true, "buttons"); eq(m.name:IsShown(), true, "name stays")
 	ok(table.concat(GameTooltip.lines, "|"):find("A passing kindness"), "tooltip header")
 	ok(table.concat(GameTooltip.lines, "|"):find("Power Word: Fortitude"), "spell in tooltip")
 	env.tick(30); eq(m:IsShown(), true, "timer paused while hovered")
-	env.hover(m, false); eq(m.name:IsShown(), true, "name back")
+	env.hover(m, false); eq(m.buttons:IsShown(), true, "buttons stay")
 end)
 
 test("medallion: Thank answers, turns sage, folds", function()
@@ -114,15 +116,25 @@ test("medallion: combat mid-hover hides everything and nothing comes back by its
 	env.combat = false; env.tick(5); eq(m:IsShown(), false, "not back after combat")
 end)
 
-test("medallion: /ime nudge moves it and /ime reset puts it back", function()
+test("toast: /ime move unlocks, drag saves, reset restores", function()
 	local env = MockUI(FILES)
 	local m = ImmerseMeEncounters_Medallion
-	local x0 = m.point[4]
-	SlashCmdList.IMMERSEMEENCOUNTERS("nudge 10 -4")
-	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 10, -4 }, "saved")
-	ok(math.abs((m.point[4] - x0) * m.scale - 10) < 0.01, "moved 10 minimap pixels now, no reload")
+	SlashCmdList.IMMERSEMEENCOUNTERS("move")
+	eq(m.unlocked, true, "unlocked"); eq(m:IsShown(), true, "demo shown to drag")
+	env.tick(60); eq(m:IsShown(), true, "no timeout while unlocked")
+	m.scripts.OnDragStop(m)  -- mock GetCenter = 500,400; UIParent width 1024
+	eq(env.ns.db.positions.Toast, { 500 * 1.15 - 512, 400 * 1.15 }, "saved, from the bottom centre")
+	SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, false, "locked"); eq(m:IsShown(), false, "hidden")
 	SlashCmdList.IMMERSEMEENCOUNTERS("reset")
-	eq({ env.ns.db.nudgeX, env.ns.db.nudgeY }, { 0, 0 }, "reset")
+	eq(env.ns.db.positions.Toast, nil, "cleared"); eq(m.point[3], "TOPRIGHT", "default again")
+end)
+
+test("toast: no unlocking in combat; combat re-locks", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.combat = true; SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, false, "refused")
+	env.combat = false; SlashCmdList.IMMERSEMEENCOUNTERS("move"); eq(m.unlocked, true, "unlocked")
+	env.combat = true; env.ns:OnCombat(); eq(m.unlocked, false, "re-locked"); eq(m:IsShown(), false, "hidden")
 end)
 
 test("medallion: hover shows worded buttons; a preview is marked in the tooltip only", function()
@@ -133,11 +145,11 @@ test("medallion: hover shows worded buttons; a preview is marked in the tooltip 
 	env.hover(m, true)
 	local labels = {}
 	for _, w in ipairs(env.widgets) do
-		if w.kind == "Button" and w.action and rawget(w, "text") then labels[#labels + 1] = w.text.value end
+		if w.kind == "Button" and w.action and w.parent == m.buttons then labels[#labels + 1] = w.text.value end
 	end
-	eq(labels, { "Thank", "Bow", "Whisper", "x" }, "words, not spell icons")
+	eq(labels, { "Thank", "Bow", "Whisper" }, "three answers, not spell icons")
 	ok(table.concat(GameTooltip.lines, "|"):find("Preview"), "preview noted in the tooltip")
-	ok(m.ribbon.width >= m.buttonsWidth + 34, "ribbon widens to fit the buttons")
+	ok(m.ribbon.width >= m.buttonsWidth + 45, "ribbon widens to fit the buttons")
 end)
 
 test("review: a second encounter measures its name afresh (no truncation from the last one)", function()
@@ -145,8 +157,8 @@ test("review: a second encounter measures its name afresh (no truncation from th
 	local m = ImmerseMeEncounters_Medallion
 	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
 	env.ns:HideMedallion()
-	env.ns:ShowEncounter(env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
-	eq(m.ribbon.width, 6 * 7 + 4 + 6 * 11 + 34, "full width for the longer name")
+	env.ns:ShowEncounter(env.ns:Record("Aeloriaaaaaaaaaaaaaa", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
+	eq(m.ribbon.width, 6 * 20 + 4 + 6 * 11 + 22 + 45, "full width for the longer name, plus room for the ×")
 end)
 
 test("review: hovering while it unfurls still widens the ribbon for the buttons", function()
@@ -154,7 +166,7 @@ test("review: hovering while it unfurls still widens the ribbon for the buttons"
 	local m = ImmerseMeEncounters_Medallion
 	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(0.3)
 	env.hover(m, true); env.tick(1)
-	ok(m.ribbon.width >= m.buttonsWidth + 34, "room for every button")
+	ok(m.ribbon.width >= m.buttonsWidth + 45, "room for every button")
 end)
 
 test("review: hovering while it fades brings it back to full strength", function()
@@ -185,4 +197,129 @@ test("medallion: pointing at a button keeps the main tooltip, no extra hint", fu
 	ok(GameTooltip.owner == m, "still the medallion tooltip")
 	ok(not table.concat(GameTooltip.lines, "|"):find("your thanks"), "no button hint")
 	ok(not table.concat(GameTooltip.lines, "|"):find("x to pass"), "no hint line")
+end)
+
+test("review: combat mid-drag stops the move and leaves nothing user-placed", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local stopped, placed = false, nil
+	m.StopMovingOrSizing = function() stopped = true end
+	m.SetUserPlaced = function(_, v) placed = v end
+	SlashCmdList.IMMERSEMEENCOUNTERS("move"); m.scripts.OnDragStart(m)
+	env.combat = true; env.ns:OnCombat()
+	eq(stopped, true, "move stopped"); eq(placed, false, "not user-placed")
+end)
+
+-- A stand-in for the client's ObjectiveTrackerFrame with fixed edges (UIParent is 2133 wide here).
+local function tracker(left, right, top, shown, scale)
+	UIParent.width = 2133
+	local t = CreateFrame("Frame", "ObjectiveTrackerFrame", UIParent)
+	t.GetLeft = function() return left end
+	t.GetRight = function() return right end
+	t.GetTop = function() return top end
+	t.GetEffectiveScale = function() return scale or 1 end
+	UIParent.GetEffectiveScale = function() return 1 end
+	if shown == false then t:Hide() end
+	return t
+end
+
+test("toast: beside a tracker on the right, unfurling left", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(1828, 2088, 899)
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	local x, y = env.ns.TrackerPlacement(1828, 2088, 899, 2133)
+	eq({ m.point[1], m.point[2], m.point[3] }, { "CENTER", UIParent, "BOTTOMLEFT" }, "anchored from the bottom left")
+	ok(math.abs(m.point[4] * m.scale - x) < .01 and math.abs(m.point[5] * m.scale - y) < .01, "next to the tracker")
+	eq(m.dir, -1, "ribbon unfurls left"); eq(m.ribbon.point[1], "RIGHT", "ribbon hangs off the medallion's left")
+end)
+
+test("toast: a tracker on the left mirrors it", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(40, 300, 899)
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	eq(m.dir, 1, "ribbon unfurls right"); eq(m.ribbon.point[1], "LEFT", "ribbon off the medallion's right")
+end)
+
+test("toast: follows the tracker when Edit Mode moves it", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local t = tracker(1828, 2088, 899)
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1"); env.tick(1); env.ns:HideMedallion()
+	t.GetTop = function() return 600 end
+	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2"); env.tick(1)
+	ok(math.abs(m.point[5] * m.scale - (600 - 38)) < .01, "moved down with it")
+end)
+
+test("toast: a hidden tracker falls back under the minimap", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(1828, 2088, 899, false)
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1")
+	eq(m.point[3], "TOPRIGHT", "fallback"); eq(m.dir, -1, "unfurls left")
+end)
+
+test("toast: a scaled tracker's edges are converted to UIParent units", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(2000, 2300, 1000, true, 0.8)
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1")
+	local x, y = env.ns.TrackerPlacement(1600, 1840, 800, 2133)
+	ok(math.abs(m.point[4] * m.scale - x) < .01 and math.abs(m.point[5] * m.scale - y) < .01, "converted")
+end)
+
+test("toast: a dragged position wins and picks the direction by screen half", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	tracker(1828, 2088, 899)
+	env.ns.db.positions.Toast = { -400, 300 }
+	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1")
+	eq(m.point[3], "BOTTOM", "saved anchor"); eq(m.dir, 1, "left half unfurls right")
+	env.ns:HideMedallion(); env.ns.db.positions.Toast = { 400, 300 }
+	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2")
+	eq(m.dir, -1, "right half unfurls left")
+end)
+
+test("review: dragging across the middle moves the mouse area with the ribbon", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local insets
+	m.SetHitRectInsets = function(_, l, r) insets = { l, r } end
+	SlashCmdList.IMMERSEMEENCOUNTERS("move"); env.tick(1)
+	eq(m.dir, -1, "fallback unfurls left"); ok(insets[1] < 0 and insets[2] == 0, "mouse area on the left")
+	m.GetCenter = function() return 100, 400 end   -- dropped on the left half
+	m.scripts.OnDragStop(m)
+	eq(m.dir, 1, "now unfurls right"); ok(insets[1] == 0 and insets[2] < 0, "mouse area followed to the right")
+end)
+
+test("toast: pass is a quiet × in the ribbon's top-right corner", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	eq(m.close.action, "dismiss", "the × passes"); ok(m.close.parent == m.ribbon, "not in the answers row")
+	eq({ m.close.point[1], m.close.point[3] }, { "TOPRIGHT", "TOPRIGHT" }, "top-right corner"); ok(m.close.point[2] == m.ribbon, "top-right corner")
+	m.close:Click()
+	eq(m.state, "folding", "folds"); eq(e.status, "dismissed", "passed")
+end)
+
+test("toast: right-click anywhere passes; left-click does nothing", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	m.scripts.OnMouseUp(m, "LeftButton"); eq(m.state, "open", "left click ignored")
+	m.scripts.OnMouseUp(m, "RightButton"); eq(e.status, "dismissed", "right click passes")
+end)
+
+test("toast: the tooltip grows away from the tracker, never over it", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.hover(m, true)
+	eq(m.dir, -1, "fallback: tracker side on the right")
+	eq({ GameTooltip.point[1], GameTooltip.point[3] }, { "BOTTOMRIGHT", "TOPRIGHT" }, "pinned at the medallion end, growing left"); ok(GameTooltip.point[2] == m.ribbon, "pinned at the medallion end, growing left")
+	env.hover(m, false); env.ns:HideMedallion()
+	env.ns.db.positions.Toast = { -400, 300 }   -- left half: unfurls right
+	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2"); env.tick(1); env.hover(m, true)
+	eq({ GameTooltip.point[1], GameTooltip.point[3] }, { "BOTTOMLEFT", "TOPLEFT" }, "pinned at the medallion end, growing right"); ok(GameTooltip.point[2] == m.ribbon, "pinned at the medallion end, growing right")
 end)

@@ -12,19 +12,20 @@ editing, `/reload` in game. Run `lua tests/run.lua` from the repo root to check 
 ns.defaults = {
     enabled = true, includeGroup = false, minDuration = 300, promptSeconds = 14,
     tone = "natural", channel = "auto", phrases = {}, positions = {},
-    nudgeX = 0, nudgeY = 0,
 }
 ```
 
 - `minDuration`: how long a buff must last, in seconds, to count as an encounter (60 to 1800).
-- `promptSeconds`: how long the medallion stays before it fades into the journal (5 to 30). Hovering
+- `promptSeconds`: how long the toast stays before it fades into the journal (5 to 30). Hovering
   it pauses the countdown.
 - `includeGroup`: also prompt for buffs from your own party or raid.
 - `channel`: `auto`, `SAY`, `PARTY` or `RAID`.
-- `nudgeX`, `nudgeY`: pixels to shift the medallion from its spot (-60 to 60); `/ime nudge` sets them.
 
-Where the medallion sits is set by `ns.medallion` in `Data.lua`: `angle` (degrees round the minimap,
-0 = east, counter-clockwise) and `radius` (times the minimap's radius).
+The toast sits beside the quest objectives tracker, on the side facing the middle of the screen,
+and follows the tracker if you move it in Edit Mode. `ns.medallion` in `Data.lua` sets `trackerGap`
+(pixels between the tracker and the medallion) and `trackerDrop` (how far below the tracker's top
+the medallion sits). `fallbackX`, `fallbackY` place it, from the screen's top-right corner, when
+there is no tracker. `/ime move` lets each character drag it elsewhere instead.
 
 New defaults apply to characters that haven't changed that setting yet.
 

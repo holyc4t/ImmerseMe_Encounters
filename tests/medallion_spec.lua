@@ -1,6 +1,6 @@
 -- Runs under standalone Lua (tests/run.lua), not the WoW client.
 ---@diagnostic disable: undefined-global, undefined-field, lowercase-global
--- Pure helpers behind the encounter medallion: placement, waiting count, when it may pop up.
+-- Pure helpers behind the encounter toast: position, waiting count, when it may pop up.
 local function setup()
 	local ns, w = {}, { now = 100, combat = false }
 	function GetTime() return w.now end
@@ -17,17 +17,20 @@ local function setup()
 	return ns, w
 end
 
-test("medallion: placement sits on the year arc's circle, lower left", function()
+test("toast: saved drag offset only; nothing by default", function()
 	local ns = setup()
-	local x, y = ns:Placement(140)
-	local R = 1.36 * 70
-	ok(math.abs(x - R * math.cos(math.rad(236))) < 0.01 and x < 0, "left")
-	ok(math.abs(y - R * math.sin(math.rad(236))) < 0.01 and y < 0, "below")
-	ns.db.nudgeX, ns.db.nudgeY = 5, -3
-	local x2, y2 = ns:Placement(140)
-	eq({ math.floor(x2 - x + .5), math.floor(y2 - y + .5) }, { 5, -3 }, "nudge applied")
-	local x3 = ns:Placement(280)
-	ok(math.abs(x3 - 2 * x - 5) < 0.01, "scales with minimap width")
+	eq({ ns:ToastOffset() }, {}, "no saved position")
+	ns.db.positions.Toast = { -120, 210 }; eq({ ns:ToastOffset() }, { -120, 210 }, "saved")
+	ns.db.positions.Toast = { "a", 3 }; eq({ ns:ToastOffset() }, {}, "junk ignored")
+	ImmerseMeEncountersDB = { nudgeX = 40, nudgeY = 9 }; ns:InitDB()
+	eq({ ns:ToastOffset() }, {}, "old nudge values are ignored")
+end)
+
+test("toast: comes out of the tracker's side that faces the middle", function()
+	local ns = setup()
+	local half = 30 * 1.15 / 2
+	eq({ ns.TrackerPlacement(1828, 2088, 899, 2133) }, { 1828 - 12 - half, 899 - 38, -1 }, "tracker right: left of it, unfurls left")
+	eq({ ns.TrackerPlacement(40, 300, 899, 2133) }, { 300 + 12 + half, 899 - 38, 1 }, "tracker left: right of it, unfurls right")
 end)
 
 test("medallion: waiting count excludes the shown entry and answered ones", function()
@@ -46,13 +49,4 @@ test("medallion: no automatic popups in combat or in dungeons and raids", functi
 	w.instance = "raid"; eq(ns:PopupAllowed(), false, "raid")
 	w.instance = "pvp"; eq(ns:PopupAllowed(), true, "battleground is not silenced")
 	w.instance = nil; w.combat = true; eq(ns:PopupAllowed(), false, "combat")
-end)
-
-test("medallion: nudge parsing and clamping", function()
-	local ns = setup()
-	eq({ ns.ParseNudge("nudge 4 -7") }, { 4, -7 }, "parsed")
-	eq({ ns.ParseNudge("nudge 200 -90") }, { 60, -60 }, "clamped")
-	eq(ns.ParseNudge("nudge x"), nil, "rejected")
-	ImmerseMeEncountersDB = { nudgeX = 999, nudgeY = "a" }; ns:InitDB()
-	eq({ ns.db.nudgeX, ns.db.nudgeY }, { 60, 0 }, "saved values sanitised")
 end)

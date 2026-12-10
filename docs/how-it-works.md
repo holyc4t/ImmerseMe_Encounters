@@ -42,8 +42,8 @@ never falls back to another channel. Messages with `|` (links, colour codes) are
 
 ## Combat
 
-In combat the medallion is held back, open panels close and no message is sent. Inside dungeons
-and raids the medallion stays hidden too; encounters go to the journal, and `/ime reply` still shows
+In combat the toast is held back, open panels close and no message is sent. Inside dungeons
+and raids the toast stays hidden too; encounters go to the journal, and `/ime reply` still shows
 one when you ask. After combat the
 auras are baselined again.
 
