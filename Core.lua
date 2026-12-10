@@ -50,10 +50,15 @@ end
 -- Most givers are strangers with no unit token, and [@Name] only finds group members:
 -- target them by name, cast, then put the target back as it was. The target is cleared first and
 -- the cast needs one, so a giver who has gone out of reach gets nothing rather than your current
--- target (or you, by self-cast) getting the buff.
-function ns.ReturnMacro(name,spell,hadTarget)
-    return ("/cleartarget\n/targetexact %s\n/cast [@target,exists] %s\n%s"):format(name,spell,
-        hadTarget and "/targetlasttarget" or "/cleartarget")
+-- target (or you, by self-cast) getting the buff. Both names first ("Enyrea Moondew"); if that
+-- finds nobody, the first name, the way /thank finds them.
+function ns.ReturnMacro(full,first,spell,hadTarget)
+    local lines={"/cleartarget"}
+    if full~=first then lines[#lines+1]="/targetexact "..full end
+    lines[#lines+1]="/target [noexists] "..first
+    lines[#lines+1]="/cast [@target,exists] "..spell
+    lines[#lines+1]=hadTarget and "/targetlasttarget" or "/cleartarget"
+    return table.concat(lines,"\n")
 end
 function ns.TrackerPlacement(left,right,top,screenWidth)
     local m=ns.medallion

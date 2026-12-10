@@ -462,7 +462,7 @@ function ns:ArmReturn()
         secure:SetAttribute("macrotext", nil)
     else
         secure:SetAttribute("type", "macro")
-        secure:SetAttribute("macrotext", self.ReturnMacro(ns.FullName(e), p.spell, UnitExists and UnitExists("target") == true))
+        secure:SetAttribute("macrotext", self.ReturnMacro(ns.FullName(e), e.name, p.spell, UnitExists and UnitExists("target") == true))
         secure:SetAttribute("spell", nil)
         secure:SetAttribute("unit", nil)
     end

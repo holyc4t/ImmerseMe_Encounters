@@ -48,8 +48,11 @@ test("return: no buff classes and unknown giver class give nothing", function()
 end)
 test("return: macro targets, casts, restores", function()
 	local ns = setup()
-	eq(ns.ReturnMacro("Aeloria", "Blessing of Kings", true), "/cleartarget\n/targetexact Aeloria\n/cast [@target,exists] Blessing of Kings\n/targetlasttarget")
-	eq(ns.ReturnMacro("Aeloria", "Blessing of Kings", false), "/cleartarget\n/targetexact Aeloria\n/cast [@target,exists] Blessing of Kings\n/cleartarget")
+	eq(ns.ReturnMacro("Aeloria", "Aeloria", "Blessing of Kings", true), "/cleartarget\n/target [noexists] Aeloria\n/cast [@target,exists] Blessing of Kings\n/targetlasttarget")
+	eq(ns.ReturnMacro("Aeloria", "Aeloria", "Blessing of Kings", false), "/cleartarget\n/target [noexists] Aeloria\n/cast [@target,exists] Blessing of Kings\n/cleartarget")
+	-- Both names first, then the first name the way /thank finds them. Never a "-".
+	eq(ns.ReturnMacro("Enyrea Moondew", "Enyrea", "Blessing of Kings", false),
+		"/cleartarget\n/targetexact Enyrea Moondew\n/target [noexists] Enyrea\n/cast [@target,exists] Blessing of Kings\n/cleartarget")
 end)
 test("return: every class has a verb", function()
 	local ns = setup()
