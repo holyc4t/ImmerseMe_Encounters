@@ -19,7 +19,6 @@ local INSET = TUCK + 5 + AIR      -- the medallion's side: the tuck, the ring's 
 local PAD = INSET + TAIL + AIR
 -- Line tops and the button row's bottom, from the ribbon's edges (ribbonHeight 68).
 local NAME_Y, SPELL_Y, BUTTONS_Y = -11, -28, 10
-local ANSWERED_HEIGHT = 26        -- one sage line once answered
 local BUTTON_HEIGHT, BUTTON_PAD = 16, 16
 local FADE_IN = 0.25              -- the medallion appears before the ribbon unfurls
 
@@ -91,6 +90,10 @@ count:Hide()
 local buttons = CreateFrame("Frame", nil, ribbon)
 buttons:SetSize(1, BUTTON_HEIGHT)
 buttons:Hide()
+-- Once answered, the buttons give way to this sage line, in the same place.
+local answer = line("GameFontNormalSmall", SAGE)
+answer:Hide()
+f.answer = answer
 
 -- Hearthbound buttons, as in UI.lua's panels: gold words on bronze relief, ivory on hover.
 local ACTIONS = {
@@ -228,6 +231,8 @@ end
 local function anchorRows()
     buttons:ClearAllPoints()
     buttons:SetPoint("BOTTOMLEFT", f.inset, BUTTONS_Y + (f.pick and ROW or 0))
+    answer:ClearAllPoints()
+    answer:SetPoint("LEFT", buttons, "LEFT", 0, 0)
     returnRow:ClearAllPoints()
     returnRow:SetPoint("BOTTOMLEFT", f.inset, 6)
 end
@@ -268,7 +273,7 @@ local function setWidth(w)
     f.width = w
     ribbon:SetWidth(math.max(1, w))
     local a = math.max(0, math.min(1, (w - PAD) / 20 + 1))
-    name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a); close:SetAlpha(a); returnRow:SetAlpha(a)
+    name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a); close:SetAlpha(a); returnRow:SetAlpha(a); answer:SetAlpha(a)
     -- Mouse area: the medallion plus the ribbon beside it (the ribbon is taller than the disc).
     local over, reach = math.max(0, (f.ribbonHeight - M.size) / 2), math.max(0, w - TUCK)
     if f.SetHitRectInsets then
@@ -414,10 +419,13 @@ secure:SetFrameStrata("MEDIUM")
 secure:SetFrameLevel(f:GetFrameLevel() + 6)
 secure:Hide()
 ns.returnButton = secure
-secure:SetScript("OnEnter", function(self) f.rowEnter(self) end)
+-- /ime debug: says what the button holds, when the pointer reaches it and when it is clicked.
+local function trace(msg) if ns.debug then ns:Feedback("Return: " .. msg) end end
+secure:SetScript("OnEnter", function(self) trace("pointer on the button"); f.rowEnter(self) end)
 secure:SetScript("OnLeave", function() f.rowLeave() end)
 -- Runs after the secure action: remember what was cast, so the landed spell can be matched.
-secure:HookScript("OnClick", function()
+secure:HookScript("OnClick", function(_, button, down)
+    trace(("clicked %s %s, type %s"):format(tostring(button), down and "down" or "up", tostring(secure:GetAttribute("type"))))
     if f.pick and f.entry then ns.pendingReturn = { entry = f.entry, spell = f.pick.spell, at = GetTime() } end
 end)
 
@@ -432,6 +440,7 @@ end
 
 function ns:DisarmReturn()
     if self.InCombat() then return end
+    if secure:GetAttribute("type") then trace("disarmed") end
     for _, k in ipairs({ "type", "spell", "unit", "macrotext" }) do secure:SetAttribute(k, nil) end
     secure:ClearAllPoints()
     secure:Hide()
@@ -460,6 +469,8 @@ function ns:ArmReturn()
     secure:ClearAllPoints()
     secure:SetAllPoints(returnRow)
     secure:Show()
+    trace(unit and ("cast %s on %s"):format(p.spell, unit)
+        or ("macro " .. tostring(secure:GetAttribute("macrotext")):gsub("\n", " ; ")))
 end
 
 -- The macro remembers whether you had a target: rebuild it when that changes.
@@ -486,22 +497,16 @@ function respond(action)
     f.error, f.hovered = false, false
     if ownsTooltip() then GameTooltip:Hide() end
     if action == "dismiss" then f.state, f.t = "folding", 0; return end
-    -- One sage line: "Thanked Aeloria". The return row, if any, stays below it.
-    buttons:Hide(); spell:Hide(); verb:Hide(); close:Hide()
+    -- The toast keeps its size: the buttons give way to one sage line, "✓ Thanked Aeloria", and the
+    -- name, spell and return row stay where they are.
+    buttons:Hide()
     f.answeredTop = true
-    local rowOn = f.pick ~= false
-    f.ribbonHeight = ANSWERED_HEIGHT + (rowOn and ROW or 0); ribbon:SetHeight(f.ribbonHeight)
-    name:ClearAllPoints()
-    if rowOn then name:SetPoint("TOPLEFT", f.inset, -7) else name:SetPoint("LEFT", f.inset, 0) end
-    name:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(e.name))
-    name:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
-    f.target = math.min(M.ribbonMax, math.max(measure(name), rowOn and rowWidth() or 0) + PAD)
-    name:SetWidth(f.target - PAD + 8)
-    returnRow:SetWidth(math.max(1, f.target - PAD))
-    setWidth(f.target)
+    answer:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(e.name))
+    answer:SetWidth(math.max(1, f.target - PAD))
+    answer:Show()
     f:SetAlpha(1)
     -- The return still waits: keep counting down on the toast's own timer.
-    if rowOn and not f.returnDone then return end
+    if f.pick and not f.returnDone then return end
     edges(SAGE)
     f.state, f.t = "answered", 0
 end
@@ -518,7 +523,7 @@ function ns:HideMedallion()
     buttons:Hide()
     if ns.DisarmReturn then ns:DisarmReturn() end
     f.pick, f.answeredTop, f.returnDone = false, false, false
-    returnRow:Hide()
+    returnRow:Hide(); answer:Hide()
     if ownsTooltip() then GameTooltip:Hide() end
 end
 
@@ -539,7 +544,7 @@ function ns:ShowEncounter(e)
     spell:SetText(e.icon and ("|T" .. e.icon .. ":12|t " .. e.spell) or e.spell)
     name:Show(); verb:Show(); spell:Show()
     layoutButtons()
-    buttons:Show(); close:Show()
+    buttons:Show(); close:Show(); answer:Hide()
     paintRow(); anchorRows()
     -- The widest line sets the width; a long name or spell is truncated to stay within ribbonMax.
     local room = M.ribbonMax - PAD

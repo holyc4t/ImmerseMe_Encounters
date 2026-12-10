@@ -450,6 +450,7 @@ event:SetScript("OnEvent",function(_,e,unit,info,spellID)
     elseif e=="UNIT_SPELLCAST_SUCCEEDED" and unit=="player" and ns.pendingReturn then
         -- 1.13-style args: unit, castGUID, spellID. Accept a name too.
         local spell=clean(spellID,"string") or (clean(spellID,"number") and ns.SpellName(spellID))
+        if ns.debug then ns:Feedback("Return: cast seen "..tostring(spell)) end
         local entry=spell and ns:ReturnCast(spell)
         if entry and ns.OnReturned then ns:OnReturned(entry) end
     end
