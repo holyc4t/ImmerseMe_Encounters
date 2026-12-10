@@ -51,6 +51,7 @@ return function(files)
 	function methods:AddLine(t) self.lines = self.lines or {}; self.lines[#self.lines + 1] = tostring(t) end
 	function methods:AddDoubleLine(a, b) self.lines = self.lines or {}; self.lines[#self.lines + 1] = tostring(a) .. " " .. tostring(b) end
 	function methods:IsOwned(f) return self.owner == f end
+	function methods:SetSpellByID(id) self.lines = self.lines or {}; self.lines[#self.lines + 1] = "spell:" .. tostring(id) end
 	-- Secure buttons: attributes as a plain table.
 	function methods:SetAttribute(k, v) self.attrs = rawget(self, "attrs") or {}; self.attrs[k] = v end
 	function methods:GetAttribute(k) return (rawget(self, "attrs") or {})[k] end

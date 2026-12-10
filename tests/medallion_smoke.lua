@@ -562,3 +562,46 @@ test("return row: says so after the game refuses a stranger as out of range", fu
 	env.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", "Blessing of Kings")
 	ok(m.returnRow.text.value:find("Blessed Aeloria", 1, true), "then it lands")
 end)
+
+-- Follow-up minors.
+test("return button: the key with nothing armed leaves nothing pending", function()
+	local env = MockUI(FILES)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); env.tick(1)
+	ImmerseMeEncounters_Return:Click()
+	eq(env.ns.pendingReturn, nil, "a demo click is no return")
+end)
+
+test("return button: armed only once the ribbon is open, gone as it folds", function()
+	local env = MockUI(FILES)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+	env.ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	env.tick(0.3)
+	eq(attrs().type, nil, "not while unfurling"); eq(ImmerseMeEncounters_Return:IsShown(), false, "hidden")
+	env.tick(1); eq(attrs().type, "macro", "open: armed")
+	local m = ImmerseMeEncounters_Medallion
+	m.scripts.OnMouseUp(m, "RightButton")
+	env.tick(0.05)
+	eq(attrs().type, nil, "folding: disarmed"); eq(ImmerseMeEncounters_Return:IsShown(), false, "hidden")
+end)
+
+test("return row: hovering still pauses the timer after Thank", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	env.hover(m, true)
+	env.press("THANK")
+	env.tick(30); eq(m:IsShown(), true, "paused while the pointer stays on it")
+end)
+
+test("return row: the tooltip is the spell's own, plus why", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	C_Spell = { GetSpellInfo = function(s) if s == "Blessing of Kings" then return { spellID = 20217 } end end }
+	m.mouse = true
+	env.hover(m.returnRow, true)
+	local lines = table.concat(GameTooltip.lines, "|")
+	ok(lines:find("spell:20217", 1, true), "spell tooltip: " .. lines)
+	ok(lines:find("Mage · helps every class", 1, true), "why")
+	C_Spell = nil
+end)
