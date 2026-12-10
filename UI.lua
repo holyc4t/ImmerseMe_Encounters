@@ -1,5 +1,6 @@
 -- Original compact fantasy panels using client-supplied fonts and icons.
 local _, ns = ...
+local MEDIA = "Interface\\AddOns\\ImmerseMe_Encounters\\Media\\"
 BINDING_HEADER_IMMERSEME_ENCOUNTERS = "ImmerseMe: Encounters"
 BINDING_NAME_IME_DIALOGUE = "Open dialogue compass"
 BINDING_NAME_IME_RECENT = "Open encounter journal"
@@ -11,27 +12,41 @@ local function text(parent, font, value, color)
     f:SetText(value or ""); tint(f,color or pale); return f
 end
 local function skin(frame, r,g,b,a)
-    frame:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",
+    frame:SetBackdrop({bgFile=MEDIA .. (r and "button_surface" or "leather"),
         edgeFile="Interface\\Tooltips\\UI-Tooltip-Border", edgeSize=13,
         insets={left=3,right=3,top=3,bottom=3}})
-    frame:SetBackdropColor(r or .075,g or .065,b or .047,a or .97)
+    frame:SetBackdropColor(r or 1,g or 1,b or 1,a or .98)
     frame:SetBackdropBorderColor(.57,.43,.25,1)
 end
 local function rule(frame, x,y,w)
     local line=frame:CreateTexture(nil,"ARTWORK")
-    line:SetColorTexture(.51,.39,.23,.65); line:SetSize(w,1); line:SetPoint("TOPLEFT",x,y)
+    line:SetTexture(MEDIA .. "divider"); line:SetSize(w,6); line:SetPoint("TOPLEFT",x,y+3)
 end
 local function button(parent,label,w,h,action)
     local b=CreateFrame("Button",nil,parent,"BackdropTemplate")
-    b:SetSize(w,h); skin(b,.15,.105,.065,1)
+    b:SetSize(w,h); skin(b,.23,.18,.12,1)
     local t=text(b,"GameFontNormalSmall",label,gold); t:SetPoint("CENTER")
     b.label=t
-    b:SetScript("OnEnter",function(self)
-        self:SetBackdropColor(.29,.20,.10,1); tint(t,pale)
-    end)
-    b:SetScript("OnLeave",function(self)
-        self:SetBackdropColor(.15,.105,.065,1); tint(t,gold)
-    end)
+    b.selected,b.hovered,b.pressed=false,false,false
+    function b:Paint()
+        if self.pressed then
+            self:SetBackdropColor(.19,.14,.09,1)
+        elseif self.hovered then
+            self:SetBackdropColor(.42,.31,.18,1)
+        elseif self.selected then
+            self:SetBackdropColor(.32,.25,.13,1)
+        else
+            self:SetBackdropColor(.23,.18,.12,1)
+        end
+        if self.selected then self:SetBackdropBorderColor(.92,.72,.39,1)
+        elseif self.hovered then self:SetBackdropBorderColor(.75,.57,.30,1)
+        else self:SetBackdropBorderColor(.57,.43,.25,1) end
+        tint(t,(self.hovered or self.selected) and pale or gold)
+    end
+    b:SetScript("OnEnter",function(self) self.hovered=true; self:Paint() end)
+    b:SetScript("OnLeave",function(self) self.hovered=false; self.pressed=false; self:Paint() end)
+    b:SetScript("OnMouseDown",function(self) self.pressed=true; self:Paint() end)
+    b:SetScript("OnMouseUp",function(self) self.pressed=false; self:Paint() end)
     b:SetScript("OnClick",action)
     return b
 end
@@ -39,8 +54,16 @@ local function panel(key,w,h,point,x,y,title,subtitle)
     local f=CreateFrame("Frame","ImmerseMeEncounters_"..key,UIParent,"BackdropTemplate")
     f:SetSize(w,h); f:SetPoint(point,UIParent,point,x,y); f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true); f:SetMovable(true); f:EnableMouse(true); skin(f)
-    local heading=text(f,"GameFontNormalLarge",title,gold); heading:SetPoint("TOPLEFT",18,-14)
-    local sub=text(f,"GameFontHighlightSmall",subtitle,muted); sub:SetPoint("TOPLEFT",19,-36)
+    for _,spec in ipairs({
+        {"TOPLEFT", 0,1,0,1}, {"TOPRIGHT", 1,0,0,1},
+        {"BOTTOMLEFT", 0,1,1,0}, {"BOTTOMRIGHT", 1,0,1,0},
+    }) do
+        local corner=f:CreateTexture(nil,"ARTWORK")
+        corner:SetTexture(MEDIA .. "corner"); corner:SetSize(22,22)
+        corner:SetTexCoord(spec[2],spec[3],spec[4],spec[5]); corner:SetPoint(spec[1])
+    end
+    local heading=text(f,"GameFontNormalLarge",title,gold); heading:SetPoint("TOPLEFT",24,-14)
+    local sub=text(f,"GameFontHighlightSmall",subtitle,muted); sub:SetPoint("TOPLEFT",24,-36)
     rule(f,15,-54,w-30)
     local close=button(f,"X",23,23,function() f:Hide() end); close:SetPoint("TOPRIGHT",-9,-9)
     local drag=CreateFrame("Frame",nil,f)
@@ -49,14 +72,28 @@ local function panel(key,w,h,point,x,y,title,subtitle)
     drag:SetScript("OnDragStop",function()
         f:StopMovingOrSizing()
         local cx,cy=f:GetCenter(); local ux,uy=UIParent:GetCenter()
-        if cx and ux and ns.db then ns.db.positions[key]={cx-ux,cy-uy} end
+        if cx and ux and ns.db then
+            local fs,us=f:GetEffectiveScale(),UIParent:GetEffectiveScale()
+            local ratio=(type(fs)=="number" and type(us)=="number" and us>0) and fs/us or 1
+            ns.db.positions[key]={cx*ratio-ux,cy*ratio-uy}
+        end
     end)
+    local function fitViewport()
+        local uw,uh=UIParent:GetWidth(),UIParent:GetHeight()
+        if type(uw)=="number" and type(uh)=="number" and uw>0 and uh>0 then
+            local scale=math.min(1,math.max(.25,(uw-24)/w),math.max(.25,(uh-24)/h))
+            f:SetScale(scale)
+            return scale
+        end
+        return 1
+    end
     f:SetScript("OnShow",function()
-        if f.appliedPosition then return end
-        f.appliedPosition=true
+        local scale=fitViewport()
+        if f.appliedPosition and f.appliedScale==scale then return end
+        f.appliedPosition=true; f.appliedScale=scale
         local pos=ns.db and ns.db.positions[key]
         if type(pos)=="table" and type(pos[1])=="number" and type(pos[2])=="number" then
-            f:ClearAllPoints(); f:SetPoint("CENTER",UIParent,"CENTER",pos[1],pos[2])
+            f:ClearAllPoints(); f:SetPoint("CENTER",UIParent,"CENTER",pos[1]/scale,pos[2]/scale)
         end
     end)
     tinsert(UISpecialFrames,f:GetName())
@@ -86,8 +123,8 @@ end)
 tone:SetPoint("TOPLEFT",15,-67)
 local openSettings=button(dialogue,"Settings",77,25,function() dialogue:Hide(); settings:Show(); ns:RefreshSettings() end)
 openSettings:SetPoint("TOPRIGHT",-15,-67)
-local ring=dialogue:CreateTexture(nil,"BACKGROUND",nil,1); ring:SetTexture("Interface\\AddOns\\ImmerseMe_Encounters\\Media\\compass"); ring:SetSize(206,206); ring:SetPoint("CENTER",0,-4); ring:SetVertexColor(1,1,1,.9)
-local center=text(dialogue,"GameFontNormal","SPEAK",gold); center:SetPoint("CENTER",0,-4)
+local ring=dialogue:CreateTexture(nil,"BACKGROUND",nil,1); ring:SetTexture("Interface\\AddOns\\ImmerseMe_Encounters\\Media\\compass"); ring:SetSize(158,158); ring:SetPoint("CENTER",0,5); ring:SetVertexColor(1,1,1,.82)
+local center=dialogue:CreateTexture(nil,"ARTWORK"); center:SetTexture(MEDIA .. "medallion_emblem"); center:SetSize(26,26); center:SetPoint("CENTER",0,5)
 local selections={}
 for i,item in ipairs(ns.dialogue) do
     local b=button(dialogue,item.label,72,27,function() selected=item.id; ns:RefreshDialogue() end)
@@ -115,11 +152,7 @@ function ns:RefreshDialogue()
         b.label:SetText((function()
             for _,item in ipairs(ns.dialogue) do if item.id==id then return item.label end end
         end)())
-        if id==selected then
-            tint(b.label,pale); b:SetBackdropBorderColor(.92,.72,.39,1)
-        else
-            tint(b.label,gold); b:SetBackdropBorderColor(.57,.43,.25,1)
-        end
+        b.selected=id==selected; b:Paint()
     end
 end
 -- Session-only journal with paging and explicit recipient selection.
@@ -131,7 +164,7 @@ local nextPage=button(journal,"Next",78,24,function() page=page+1; ns:RefreshJou
 local empty=text(journal,"GameFontHighlight","No encounters yet.",muted); empty:SetPoint("CENTER")
 for i=1,4 do
     local row=CreateFrame("Frame",nil,journal,"BackdropTemplate")
-    row:SetSize(328,56); row:SetPoint("TOPLEFT",16,-63-(i-1)*59); skin(row,.11,.09,.06,.75)
+    row:SetSize(328,56); row:SetPoint("TOPLEFT",16,-63-(i-1)*59); skin(row,.27,.22,.15,.92)
     row.who=text(row,"GameFontNormal","",gold); row.who:SetPoint("TOPLEFT",10,-8)
     row.who:SetWidth(236); row.who:SetJustifyH("LEFT"); row.who:SetWordWrap(false)
     row.detail=text(row,"GameFontHighlightSmall","",muted); row.detail:SetPoint("TOPLEFT",10,-27)

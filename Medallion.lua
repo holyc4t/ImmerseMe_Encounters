@@ -5,7 +5,7 @@
 local _, ns = ...
 local MEDIA = "Interface\\AddOns\\ImmerseMe_Encounters\\Media\\"
 -- Spec tokens (docs/encounters-spec.md, section 2).
-local LEATHER, RAISED, BRONZE = {.094,.090,.071}, {.153,.133,.094}, {.443,.345,.216}
+local BRONZE = {.443,.345,.216}
 local GOLD, LINEN = {.847,.729,.478}, {.698,.643,.533}
 local IVORY, SAGE = {.945,.878,.690}, {.576,.698,.604}
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t "
@@ -44,8 +44,10 @@ local function band(layer, color, top)
     t:SetPoint(top and "TOPRIGHT" or "BOTTOMRIGHT", ribbon, top and "TOPRIGHT" or "BOTTOMRIGHT")
     return t
 end
-local upper, lower = band("BACKGROUND", RAISED, true), band("BACKGROUND", LEATHER, false)
-upper:SetHeight(M.ribbonHeight / 2); lower:SetHeight(M.ribbonHeight / 2)
+local ribbonBody = ribbon:CreateTexture(nil, "BACKGROUND")
+ribbonBody:SetTexture(MEDIA .. "ribbon_body")
+ribbonBody:SetPoint("TOPLEFT", tail, "TOPRIGHT")
+ribbonBody:SetPoint("BOTTOMRIGHT", ribbon, "BOTTOMRIGHT")
 local edgeTop, edgeBottom = band("BORDER", BRONZE, true), band("BORDER", BRONZE, false)
 edgeTop:SetHeight(1); edgeBottom:SetHeight(1)
 local name = ribbon:CreateFontString(nil, "OVERLAY", "GameFontNormal")
