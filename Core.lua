@@ -48,9 +48,12 @@ function ns.PickReturn(myClass,theirClass,given,known)
     end
 end
 -- Most givers are strangers with no unit token, and [@Name] only finds group members:
--- target them by name, cast, then put the target back as it was.
+-- target them by name, cast, then put the target back as it was. The target is cleared first and
+-- the cast needs one, so a giver who has gone out of reach gets nothing rather than your current
+-- target (or you, by self-cast) getting the buff.
 function ns.ReturnMacro(name,spell,hadTarget)
-    return ("/targetexact %s\n/cast %s\n%s"):format(name,spell,hadTarget and "/targetlasttarget" or "/cleartarget")
+    return ("/cleartarget\n/targetexact %s\n/cast [@target,exists] %s\n%s"):format(name,spell,
+        hadTarget and "/targetlasttarget" or "/cleartarget")
 end
 function ns.TrackerPlacement(left,right,top,screenWidth)
     local m=ns.medallion

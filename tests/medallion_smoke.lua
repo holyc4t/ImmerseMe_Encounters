@@ -407,7 +407,7 @@ test("return button: armed as a macro for a stranger", function()
 	local env = MockUI(FILES)
 	paladin(env)
 	eq(attrs().type, "macro", "macro")
-	eq(attrs().macrotext, "/targetexact Aeloria\n/cast Blessing of Kings\n/cleartarget", "target, cast, clear")
+	eq(attrs().macrotext, "/cleartarget\n/targetexact Aeloria\n/cast [@target,exists] Blessing of Kings\n/cleartarget", "target, cast, clear")
 	eq(ImmerseMeEncounters_Return:IsShown(), true, "over the row")
 end)
 
@@ -421,7 +421,6 @@ end)
 
 test("return button: casts on the unit when there is one", function()
 	local env = MockUI(FILES)
-	UnitTokenFromGUID = function() return "target" end
 	env.units.target = "Player-1-1"
 	paladin(env)
 	eq(attrs().type, "spell"); eq(attrs().spell, "Blessing of Kings"); eq(attrs().unit, "target")
@@ -480,4 +479,28 @@ test("bindings: the key clicks the return button", function()
 	local fh = assert(io.open("Bindings.xml")); local xml = fh:read("*a"); fh:close()
 	ok(xml:find('name="CLICK ImmerseMeEncounters_Return:LeftButton"', 1, true), "binding")
 	eq(_G["BINDING_NAME_CLICK ImmerseMeEncounters_Return:LeftButton"], "Return the blessing")
+end)
+
+test("return button: a giver under the mouse or on a nameplate still gets the name macro", function()
+	local env = MockUI(FILES)
+	UnitTokenFromGUID = function() return "nameplate3" end
+	env.units.mouseover, env.units.nameplate3 = "Player-1-1", "Player-1-1"
+	paladin(env)
+	eq(attrs().type, "macro", "no token that can change hands before the click")
+end)
+
+test("return button: only the left button casts; right-click passes", function()
+	local env = MockUI(FILES)
+	local m = paladin(env)
+	eq(ImmerseMeEncounters_Return.clicks, { "LeftButtonUp", "LeftButtonDown" }, "left button only")
+	ImmerseMeEncounters_Return.scripts.OnMouseUp(ImmerseMeEncounters_Return, "RightButton")
+	env.tick(1); eq(m:IsShown(), false, "passed")
+end)
+
+test("return row: right-click on the unarmed row passes too", function()
+	local env = MockUI(FILES)
+	env.noMana = true
+	local m = paladin(env)
+	m.returnRow.scripts.OnMouseUp(m.returnRow, "RightButton")
+	env.tick(1); eq(m:IsShown(), false, "passed")
 end)

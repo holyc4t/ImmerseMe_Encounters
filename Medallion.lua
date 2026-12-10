@@ -382,9 +382,10 @@ local function pointerOver()
 end
 f:SetScript("OnEnter", function() setHover(true) end)
 -- Right-click anywhere on the toast passes, like the ×.
-f:SetScript("OnMouseUp", function(_, button)
+local function pass(button)
     if button == "RightButton" and (f.state == "open" or f.state == "arriving") then respond("dismiss") end
-end)
+end
+f:SetScript("OnMouseUp", function(_, button) pass(button) end)
 f:SetScript("OnLeave", function() if not pointerOver() then setHover(false) end end)
 -- Pointing at the return row (or the secure button over it) pauses the toast like the rest of it,
 -- and explains the pick instead of the encounter.
@@ -397,6 +398,7 @@ function f.rowLeave()
 end
 returnRow:SetScript("OnEnter", function(self) f.rowEnter(self) end)
 returnRow:SetScript("OnLeave", function() f.rowLeave() end)
+returnRow:SetScript("OnMouseUp", function(_, button) pass(button) end)
 
 -- The cast itself. An addon cannot cast on its own: a secure button does, on the player's click or
 -- the "Return the blessing" key (Bindings.xml clicks it by name). It lies over the return row while
@@ -404,7 +406,10 @@ returnRow:SetScript("OnLeave", function() f.rowLeave() end)
 -- protected frame. Its attributes change only out of combat; the toast never shows in combat, and
 -- PLAYER_REGEN_DISABLED (just before lockdown) disarms it.
 local secure = CreateFrame("Button", "ImmerseMeEncounters_Return", UIParent, "SecureActionButtonTemplate")
-secure:RegisterForClicks("AnyUp", "AnyDown")   -- either setting of "cast on key down"
+-- Left button only (the key sends LeftButton), on either setting of "cast on key down".
+-- A right-click passes, as anywhere else on the toast.
+secure:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+secure:SetScript("OnMouseUp", function(_, button) pass(button) end)
 secure:SetFrameStrata("MEDIUM")
 secure:SetFrameLevel(f:GetFrameLevel() + 6)
 secure:Hide()
@@ -416,19 +421,13 @@ secure:HookScript("OnClick", function()
     if f.pick and f.entry then ns.pendingReturn = { entry = f.entry, spell = f.pick.spell, at = GetTime() } end
 end)
 
--- A unit token for the giver, when the client has one (party, target, mouseover, a nameplate).
+-- "target" when the giver is your target. Only that token is stable until the click (and it is
+-- re-armed on PLAYER_TARGET_CHANGED); mouseover and nameplate tokens change hands, so anyone else
+-- goes through the name macro.
 local function unitFor(guid)
-    if type(guid) ~= "string" then return end
-    if UnitTokenFromGUID then
-        local ok, u = pcall(UnitTokenFromGUID, guid)
-        if ok and type(u) == "string" then return u end
-    end
-    if UnitGUID then
-        for _, u in ipairs({ "target", "mouseover", "focus" }) do
-            local ok, g = pcall(UnitGUID, u)
-            if ok and g == guid then return u end
-        end
-    end
+    if type(guid) ~= "string" or not UnitGUID then return end
+    local ok, g = pcall(UnitGUID, "target")
+    if ok and g == guid then return "target" end
 end
 
 function ns:DisarmReturn()

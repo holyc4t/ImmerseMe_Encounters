@@ -54,6 +54,7 @@ return function(files)
 	-- Secure buttons: attributes as a plain table.
 	function methods:SetAttribute(k, v) self.attrs = rawget(self, "attrs") or {}; self.attrs[k] = v end
 	function methods:GetAttribute(k) return (rawget(self, "attrs") or {})[k] end
+	function methods:RegisterForClicks(...) self.clicks = { ... } end
 	function CreateFrame(kind, name, parent, template)
 		local w = setmetatable({ kind = kind, name = name, parent = parent, template = template, scripts = {}, visible = true },
 			{ __index = function(_, key) return methods[key] or function() end end })
