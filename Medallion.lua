@@ -9,15 +9,18 @@ local BRONZE = {.443,.345,.216}
 local GOLD, LINEN = {.847,.729,.478}, {.698,.643,.533}
 local IVORY, SAGE = {.945,.878,.690}, {.576,.698,.604}
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t "
-local GAP, VERB_GAP = 4, 4        -- between buttons; between the name and "blessed you"
+local GAP, VERB_GAP = 6, 4        -- between buttons; between the name and "blessed you"
 local VERB = "blessed you"
 local M = ns.medallion
 local TAIL, TUCK = 11, 9          -- swallowtail width; how far the ribbon tucks under the medallion
-local INSET = 20                  -- the medallion's side: the tuck, the ring's overhang, 6 px breathing room
--- Ribbon width around the widest line: INSET on the medallion's side, the tail and 3 px on the other.
-local PAD = 34
-local ANSWERED_HEIGHT = 22        -- one sage line once answered
-local BUTTON_HEIGHT, BUTTON_PAD = 14, 12
+local AIR = 10                    -- breathing room between the text and either end of the ribbon
+local INSET = TUCK + 5 + AIR      -- the medallion's side: the tuck, the ring's overhang, then air
+-- Ribbon width around the widest line: INSET on the medallion's side, the tail and air on the other.
+local PAD = INSET + TAIL + AIR
+-- Line tops and the button row's bottom, from the ribbon's edges (ribbonHeight 68).
+local NAME_Y, SPELL_Y, BUTTONS_Y = -11, -28, 10
+local ANSWERED_HEIGHT = 26        -- one sage line once answered
+local BUTTON_HEIGHT, BUTTON_PAD = 16, 16
 local FADE_IN = 0.25              -- the medallion appears before the ribbon unfurls
 
 local f = CreateFrame("Frame", "ImmerseMeEncounters_Medallion", UIParent)
@@ -154,7 +157,7 @@ local function applyDirection(dir)
     f.dir = dir
     local right = dir == 1
     local inner, outer = right and "LEFT" or "RIGHT", right and "RIGHT" or "LEFT"
-    f.inset = right and INSET or TAIL + 3
+    f.inset = right and INSET or TAIL + AIR
     ribbon:ClearAllPoints()
     if right then ribbon:SetPoint("LEFT", f, "RIGHT", -TUCK, 0) else ribbon:SetPoint("RIGHT", f, "LEFT", TUCK, 0) end
     tail:ClearAllPoints(); tail:SetPoint("TOP" .. outer); tail:SetPoint("BOTTOM" .. outer)
@@ -167,13 +170,15 @@ local function applyDirection(dir)
         e[1]:SetPoint(e[2] .. inner, ribbon, e[2] .. inner)
         e[1]:SetPoint(e[2] .. outer, tail, e[2] .. inner)
     end
-    name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, -7)
-    spell:ClearAllPoints(); spell:SetPoint("TOPLEFT", f.inset, -21)
-    timer:ClearAllPoints(); timer:SetPoint("BOTTOMLEFT", f.inset, 1)
-    buttons:ClearAllPoints(); buttons:SetPoint("BOTTOMLEFT", f.inset, 5)
+    name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, NAME_Y)
+    spell:ClearAllPoints(); spell:SetPoint("TOPLEFT", f.inset, SPELL_Y)
+    timer:ClearAllPoints(); timer:SetPoint("BOTTOMLEFT", f.inset, 3)
+    buttons:ClearAllPoints(); buttons:SetPoint("BOTTOMLEFT", f.inset, BUTTONS_Y)
+    if f.setWidth then f.setWidth(f.width) end   -- the mouse area follows the new side
 end
 
 local function setWidth(w)
+    w = w or 0
     f.width = w
     ribbon:SetWidth(math.max(1, w))
     local a = math.max(0, math.min(1, (w - PAD) / 20 + 1))
@@ -184,6 +189,8 @@ local function setWidth(w)
         if f.dir == 1 then f:SetHitRectInsets(0, -reach, -over, -over) else f:SetHitRectInsets(-reach, 0, -over, -over) end
     end
 end
+
+f.setWidth = setWidth
 
 -- The client's objectives tracker edges in UIParent units, or nothing when it isn't there.
 local function trackerEdges()
@@ -314,7 +321,7 @@ function ns:ShowEncounter(e)
     edges(BRONZE)
     f.untilTime = GetTime() + self.db.promptSeconds   -- display time counts from arrival
     f.ribbonHeight = M.ribbonHeight; ribbon:SetHeight(M.ribbonHeight)
-    name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, -7)
+    name:ClearAllPoints(); name:SetPoint("TOPLEFT", f.inset, NAME_Y)
     name:SetText(self.SafeText(e.name))
     name:SetTextColor(IVORY[1], IVORY[2], IVORY[3])
     spell:SetText(e.icon and ("|T" .. e.icon .. ":12|t " .. e.spell) or e.spell)

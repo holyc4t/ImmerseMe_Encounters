@@ -29,8 +29,8 @@ end)
 test("toast: comes out of the tracker's side that faces the middle", function()
 	local ns = setup()
 	local half = 30 * 1.15 / 2
-	eq({ ns.TrackerPlacement(1828, 2088, 899, 2133) }, { 1828 - 6 - half, 877, -1 }, "tracker right: left of it, unfurls left")
-	eq({ ns.TrackerPlacement(40, 300, 899, 2133) }, { 300 + 6 + half, 877, 1 }, "tracker left: right of it, unfurls right")
+	eq({ ns.TrackerPlacement(1828, 2088, 899, 2133) }, { 1828 - 12 - half, 899 - 38, -1 }, "tracker right: left of it, unfurls left")
+	eq({ ns.TrackerPlacement(40, 300, 899, 2133) }, { 300 + 12 + half, 899 - 38, 1 }, "tracker left: right of it, unfurls right")
 end)
 
 test("medallion: waiting count excludes the shown entry and answered ones", function()

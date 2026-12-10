@@ -8,7 +8,7 @@ ns.defaults = {
 -- medallion's centre below the tracker's top. fallbackX/Y: the medallion's centre from the screen's
 -- top-right corner when there is no tracker (where it starts by default). Sizes in pixels at 1:1;
 -- times in seconds.
-ns.medallion = { trackerGap = 6, trackerDrop = 22, fallbackX = -328, fallbackY = -323, scale = 1.15, size = 30, ribbonHeight = 50, ribbonMax = 240,
+ns.medallion = { trackerGap = 12, trackerDrop = 38, fallbackX = -328, fallbackY = -323, scale = 1.15, size = 30, ribbonHeight = 68, ribbonMax = 260,
     unfurl = 0.6, fold = 0.4, answeredHold = 2, fadeOut = 1.5 }
 ns.answered = { THANK = "Thanked", BOW = "Bowed", whisper = "Whispered" }
 ns.tones = { "natural", "noble", "wanderer", "reserved" }

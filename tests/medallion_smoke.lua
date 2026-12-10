@@ -18,7 +18,7 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	ok(math.abs(m.point[4] * m.scale + 328) < 0.01 and math.abs(m.point[5] * m.scale + 323) < 0.01, "offsets compensate the scale")
 	eq(m.spell.value, "|T135987:12|t Power Word: Fortitude", "spell on the second line")
 	-- widest line (name + gap + "blessed you", spell, button row) + padding (ring, tail), capped
-	local full = math.min(240, math.max(6 * 7 + 4 + 6 * 11, 6 * #m.spell.value, m.buttonsWidth) + 34)
+	local full = math.min(260, math.max(6 * 7 + 4 + 6 * 11, 6 * #m.spell.value, m.buttonsWidth) + 45)
 	env.tick(0.3); ok(m.ribbon.width > 0 and m.ribbon.width < full, "unfurling")
 	env.tick(0.6); eq(m.ribbon.width, full, "fully open")
 	eq(m.buttons:IsShown(), true, "buttons without hover")
@@ -29,17 +29,17 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	eq(e.status, "new", "still answerable"); eq(#env.sent, 0, "nothing sent")
 end)
 
-test("medallion: long names cap the ribbon at 240 px", function()
+test("medallion: long names cap the ribbon at 260 px", function()
 	local env = MockUI(FILES)
 	env.ns:Record(string.rep("W", 40), "Fortitude", nil, false, "Player-1-1")
-	env.tick(1); eq(ImmerseMeEncounters_Medallion.ribbon.width, 240, "capped")
+	env.tick(1); eq(ImmerseMeEncounters_Medallion.ribbon.width, 260, "capped")
 end)
 
 test("toast: the button row always fits inside ribbonMax", function()
 	local env = MockUI(FILES)
 	local m = ImmerseMeEncounters_Medallion
 	env.ns:Record(string.rep("W", 40), "Fortitude", nil, false, "Player-1-1"); env.tick(1)
-	ok(m.buttonsWidth + 34 <= env.ns.medallion.ribbonMax, "room for every button")
+	ok(m.buttonsWidth + 45 <= env.ns.medallion.ribbonMax, "room for every button")
 	eq(m.buttons:IsShown(), true, "shown")
 end)
 
@@ -149,7 +149,7 @@ test("medallion: hover shows worded buttons; a preview is marked in the tooltip 
 	end
 	eq(labels, { "Thank", "Bow", "Whisper", "x" }, "words, not spell icons")
 	ok(table.concat(GameTooltip.lines, "|"):find("Preview"), "preview noted in the tooltip")
-	ok(m.ribbon.width >= m.buttonsWidth + 34, "ribbon widens to fit the buttons")
+	ok(m.ribbon.width >= m.buttonsWidth + 45, "ribbon widens to fit the buttons")
 end)
 
 test("review: a second encounter measures its name afresh (no truncation from the last one)", function()
@@ -158,7 +158,7 @@ test("review: a second encounter measures its name afresh (no truncation from th
 	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
 	env.ns:HideMedallion()
 	env.ns:ShowEncounter(env.ns:Record("Aeloriaaaaaaaaaaaaaa", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
-	eq(m.ribbon.width, 6 * 20 + 4 + 6 * 11 + 34, "full width for the longer name")
+	eq(m.ribbon.width, 6 * 20 + 4 + 6 * 11 + 45, "full width for the longer name")
 end)
 
 test("review: hovering while it unfurls still widens the ribbon for the buttons", function()
@@ -166,7 +166,7 @@ test("review: hovering while it unfurls still widens the ribbon for the buttons"
 	local m = ImmerseMeEncounters_Medallion
 	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(0.3)
 	env.hover(m, true); env.tick(1)
-	ok(m.ribbon.width >= m.buttonsWidth + 34, "room for every button")
+	ok(m.ribbon.width >= m.buttonsWidth + 45, "room for every button")
 end)
 
 test("review: hovering while it fades brings it back to full strength", function()
@@ -249,7 +249,7 @@ test("toast: follows the tracker when Edit Mode moves it", function()
 	env.ns:Record("A", "Fortitude", nil, false, "Player-1-1"); env.tick(1); env.ns:HideMedallion()
 	t.GetTop = function() return 600 end
 	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2"); env.tick(1)
-	ok(math.abs(m.point[5] * m.scale - (600 - 22)) < .01, "moved down with it")
+	ok(math.abs(m.point[5] * m.scale - (600 - 38)) < .01, "moved down with it")
 end)
 
 test("toast: a hidden tracker falls back under the minimap", function()
@@ -279,4 +279,16 @@ test("toast: a dragged position wins and picks the direction by screen half", fu
 	env.ns:HideMedallion(); env.ns.db.positions.Toast = { 400, 300 }
 	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2")
 	eq(m.dir, -1, "right half unfurls left")
+end)
+
+test("review: dragging across the middle moves the mouse area with the ribbon", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local insets
+	m.SetHitRectInsets = function(_, l, r) insets = { l, r } end
+	SlashCmdList.IMMERSEMEENCOUNTERS("move"); env.tick(1)
+	eq(m.dir, -1, "fallback unfurls left"); ok(insets[1] < 0 and insets[2] == 0, "mouse area on the left")
+	m.GetCenter = function() return 100, 400 end   -- dropped on the left half
+	m.scripts.OnDragStop(m)
+	eq(m.dir, 1, "now unfurls right"); ok(insets[1] == 0 and insets[2] < 0, "mouse area followed to the right")
 end)
