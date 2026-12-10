@@ -96,7 +96,6 @@ local ACTIONS = {
     { action = "THANK", label = "Thank", color = GOLD },
     { action = "BOW", label = "Bow", color = GOLD },
     { action = "whisper", label = "Whisper", color = GOLD },
-    { action = "dismiss", label = "x", color = LINEN },
 }
 local respond, showTooltip   -- defined below
 -- Full text width. A FontString with a set width reports at most that width, so measure unbounded.
@@ -148,6 +147,30 @@ local function layoutButtons()
 end
 layoutButtons()
 
+-- Pass: a quiet × in the ribbon's top-right corner, apart from the answers (the usual place for
+-- closing a window). Two thin strokes rather than a glyph, so it looks the same in every font.
+local CLOSE, CLOSE_ROOM = 18, 22   -- the clickable square; room kept for it on the name line
+local close = CreateFrame("Button", nil, ribbon)
+close:SetSize(CLOSE, CLOSE)
+close.action, close.strokes = "dismiss", {}
+for i, angle in ipairs({ 45, -45 }) do
+    local t = close:CreateTexture(nil, "OVERLAY")
+    t:SetSize(10, 2)
+    t:SetPoint("CENTER")
+    t:SetColorTexture(1, 1, 1, 1)
+    if t.SetRotation then t:SetRotation(math.rad(angle)) end
+    close.strokes[i] = t
+end
+local function paintClose(hovered)
+    local c = hovered and IVORY or LINEN
+    for _, t in ipairs(close.strokes) do t:SetVertexColor(c[1], c[2], c[3], hovered and 1 or .7) end
+end
+paintClose(false)
+close:SetScript("OnEnter", function() paintClose(true) end)
+close:SetScript("OnLeave", function() paintClose(false) end)
+close:SetScript("OnClick", function() respond("dismiss") end)
+
+f.close = close
 f.ribbon, f.tail, f.name, f.verb, f.spell, f.timer, f.icon, f.ring, f.count, f.disc, f.buttons =
     ribbon, tail, name, verb, spell, timer, icon, ring, count, disc, buttons
 
@@ -174,6 +197,9 @@ local function applyDirection(dir)
     spell:ClearAllPoints(); spell:SetPoint("TOPLEFT", f.inset, SPELL_Y)
     timer:ClearAllPoints(); timer:SetPoint("BOTTOMLEFT", f.inset, 3)
     buttons:ClearAllPoints(); buttons:SetPoint("BOTTOMLEFT", f.inset, BUTTONS_Y)
+    -- The × sits level with the name, just inside the text area's right edge.
+    close:ClearAllPoints()
+    close:SetPoint("TOPRIGHT", ribbon, "TOPRIGHT", -((right and TAIL + AIR or INSET) - 6), -6)
     if f.setWidth then f.setWidth(f.width) end   -- the mouse area follows the new side
 end
 
@@ -182,7 +208,7 @@ local function setWidth(w)
     f.width = w
     ribbon:SetWidth(math.max(1, w))
     local a = math.max(0, math.min(1, (w - PAD) / 20 + 1))
-    name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a)
+    name:SetAlpha(a); verb:SetAlpha(a); spell:SetAlpha(a); buttons:SetAlpha(a); close:SetAlpha(a)
     -- Mouse area: the medallion plus the ribbon beside it (the ribbon is taller than the disc).
     local over, reach = math.max(0, (f.ribbonHeight - M.size) / 2), math.max(0, w - TUCK)
     if f.SetHitRectInsets then
@@ -239,6 +265,7 @@ f.edges = edges
 local function ownsTooltip()
     if not GameTooltip then return false end
     if GameTooltip:IsOwned(f) then return true end
+    if GameTooltip:IsOwned(close) then return true end
     for _, b in ipairs(list) do if GameTooltip:IsOwned(b) then return true end end
     return false
 end
@@ -246,7 +273,11 @@ end
 function showTooltip()
     local e = f.entry
     if not e or not GameTooltip then return end
-    GameTooltip:SetOwner(f, "ANCHOR_TOP")
+    -- Above the ribbon, pinned at its medallion end and growing away from the tracker.
+    GameTooltip:SetOwner(f, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    if f.dir == 1 then GameTooltip:SetPoint("BOTTOMLEFT", ribbon, "TOPLEFT", 0, 4)
+    else GameTooltip:SetPoint("BOTTOMRIGHT", ribbon, "TOPRIGHT", 0, 4) end
     GameTooltip:AddLine("A passing kindness", 1, .82, 0)
     GameTooltip:AddDoubleLine("From", ns.SafeText(e.name), .5, .5, .5, 1, 1, 1)
     local s = e.icon and ("|T" .. e.icon .. ":14|t " .. e.spell) or e.spell
@@ -273,6 +304,10 @@ local function pointerOver()
     return f:IsMouseOver(over, -over, -reach, 0)
 end
 f:SetScript("OnEnter", function() setHover(true) end)
+-- Right-click anywhere on the toast passes, like the ×.
+f:SetScript("OnMouseUp", function(_, button)
+    if button == "RightButton" and (f.state == "open" or f.state == "arriving") then respond("dismiss") end
+end)
 f:SetScript("OnLeave", function() if not pointerOver() then setHover(false) end end)
 
 function respond(action)
@@ -287,7 +322,7 @@ function respond(action)
     if ownsTooltip() then GameTooltip:Hide() end
     if action == "dismiss" then f.state, f.t = "folding", 0; return end
     -- One sage line: "Thanked Aeloria".
-    buttons:Hide(); spell:Hide(); verb:Hide()
+    buttons:Hide(); spell:Hide(); verb:Hide(); close:Hide()
     f.ribbonHeight = ANSWERED_HEIGHT; ribbon:SetHeight(ANSWERED_HEIGHT)
     name:ClearAllPoints(); name:SetPoint("LEFT", f.inset, 0)
     name:SetText(CHECK .. ns.answered[action] .. " " .. ns.SafeText(e.name))
@@ -327,12 +362,12 @@ function ns:ShowEncounter(e)
     spell:SetText(e.icon and ("|T" .. e.icon .. ":12|t " .. e.spell) or e.spell)
     name:Show(); verb:Show(); spell:Show()
     layoutButtons()
-    buttons:Show()
+    buttons:Show(); close:Show()
     -- The widest line sets the width; a long name or spell is truncated to stay within ribbonMax.
     local room = M.ribbonMax - PAD
     local nameW, verbW, spellW = measure(name), measure(verb), measure(spell)
-    f.target = math.min(M.ribbonMax, math.max(nameW + VERB_GAP + verbW, spellW, f.buttonsWidth) + PAD)
-    name:SetWidth(math.max(1, math.min(nameW + 2, room - VERB_GAP - verbW)))
+    f.target = math.min(M.ribbonMax, math.max(nameW + VERB_GAP + verbW + CLOSE_ROOM, spellW, f.buttonsWidth) + PAD)
+    name:SetWidth(math.max(1, math.min(nameW + 2, room - VERB_GAP - verbW - CLOSE_ROOM)))
     spell:SetWidth(math.max(1, math.min(spellW + 2, room)))
     setWidth(0)
     disc:SetAlpha(0)

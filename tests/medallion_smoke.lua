@@ -18,7 +18,7 @@ test("medallion: an encounter unfurls the ribbon and fades into the journal", fu
 	ok(math.abs(m.point[4] * m.scale + 328) < 0.01 and math.abs(m.point[5] * m.scale + 323) < 0.01, "offsets compensate the scale")
 	eq(m.spell.value, "|T135987:12|t Power Word: Fortitude", "spell on the second line")
 	-- widest line (name + gap + "blessed you", spell, button row) + padding (ring, tail), capped
-	local full = math.min(260, math.max(6 * 7 + 4 + 6 * 11, 6 * #m.spell.value, m.buttonsWidth) + 45)
+	local full = math.min(260, math.max(6 * 7 + 4 + 6 * 11 + 22, 6 * #m.spell.value, m.buttonsWidth) + 45)
 	env.tick(0.3); ok(m.ribbon.width > 0 and m.ribbon.width < full, "unfurling")
 	env.tick(0.6); eq(m.ribbon.width, full, "fully open")
 	eq(m.buttons:IsShown(), true, "buttons without hover")
@@ -145,9 +145,9 @@ test("medallion: hover shows worded buttons; a preview is marked in the tooltip 
 	env.hover(m, true)
 	local labels = {}
 	for _, w in ipairs(env.widgets) do
-		if w.kind == "Button" and w.action and rawget(w, "text") then labels[#labels + 1] = w.text.value end
+		if w.kind == "Button" and w.action and w.parent == m.buttons then labels[#labels + 1] = w.text.value end
 	end
-	eq(labels, { "Thank", "Bow", "Whisper", "x" }, "words, not spell icons")
+	eq(labels, { "Thank", "Bow", "Whisper" }, "three answers, not spell icons")
 	ok(table.concat(GameTooltip.lines, "|"):find("Preview"), "preview noted in the tooltip")
 	ok(m.ribbon.width >= m.buttonsWidth + 45, "ribbon widens to fit the buttons")
 end)
@@ -158,7 +158,7 @@ test("review: a second encounter measures its name afresh (no truncation from th
 	env.ns:Record("Bo", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
 	env.ns:HideMedallion()
 	env.ns:ShowEncounter(env.ns:Record("Aeloriaaaaaaaaaaaaaa", "Fortitude", nil, false, "Player-1-2")); env.tick(1)
-	eq(m.ribbon.width, 6 * 20 + 4 + 6 * 11 + 45, "full width for the longer name")
+	eq(m.ribbon.width, 6 * 20 + 4 + 6 * 11 + 22 + 45, "full width for the longer name, plus room for the ×")
 end)
 
 test("review: hovering while it unfurls still widens the ribbon for the buttons", function()
@@ -291,4 +291,35 @@ test("review: dragging across the middle moves the mouse area with the ribbon", 
 	m.GetCenter = function() return 100, 400 end   -- dropped on the left half
 	m.scripts.OnDragStop(m)
 	eq(m.dir, 1, "now unfurls right"); ok(insets[1] == 0 and insets[2] < 0, "mouse area followed to the right")
+end)
+
+test("toast: pass is a quiet × in the ribbon's top-right corner", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	eq(m.close.action, "dismiss", "the × passes"); ok(m.close.parent == m.ribbon, "not in the answers row")
+	eq({ m.close.point[1], m.close.point[3] }, { "TOPRIGHT", "TOPRIGHT" }, "top-right corner"); ok(m.close.point[2] == m.ribbon, "top-right corner")
+	m.close:Click()
+	eq(m.state, "folding", "folds"); eq(e.status, "dismissed", "passed")
+end)
+
+test("toast: right-click anywhere passes; left-click does nothing", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	local e = env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	m.scripts.OnMouseUp(m, "LeftButton"); eq(m.state, "open", "left click ignored")
+	m.scripts.OnMouseUp(m, "RightButton"); eq(e.status, "dismissed", "right click passes")
+end)
+
+test("toast: the tooltip grows away from the tracker, never over it", function()
+	local env = MockUI(FILES)
+	local m = ImmerseMeEncounters_Medallion
+	env.ns:Record("Aeloria", "Fortitude", nil, false, "Player-1-1"); env.tick(1)
+	env.hover(m, true)
+	eq(m.dir, -1, "fallback: tracker side on the right")
+	eq({ GameTooltip.point[1], GameTooltip.point[3] }, { "BOTTOMRIGHT", "TOPRIGHT" }, "pinned at the medallion end, growing left"); ok(GameTooltip.point[2] == m.ribbon, "pinned at the medallion end, growing left")
+	env.hover(m, false); env.ns:HideMedallion()
+	env.ns.db.positions.Toast = { -400, 300 }   -- left half: unfurls right
+	env.ns:Record("B", "Fortitude", nil, false, "Player-1-2"); env.tick(1); env.hover(m, true)
+	eq({ GameTooltip.point[1], GameTooltip.point[3] }, { "BOTTOMLEFT", "TOPLEFT" }, "pinned at the medallion end, growing right"); ok(GameTooltip.point[2] == m.ribbon, "pinned at the medallion end, growing right")
 end)
