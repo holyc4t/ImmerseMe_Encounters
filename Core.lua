@@ -86,13 +86,19 @@ function ns:Prune()
         if now-stamp > COOLDOWN then self.cooldown[key] = nil end
     end
 end
+-- The giver's class token (e.g. "MAGE"), when the client tells us; nil otherwise.
+local function giverClass(guid)
+    if type(guid)~="string" or not GetPlayerInfoByGUID then return end
+    local ok,_,class=pcall(GetPlayerInfoByGUID,guid)
+    return ok and clean(class,"string") or nil
+end
 function ns:Record(name, spell, icon, demo, guid)
     if not validName(name) then return end
     self:Prune()
     local now = GetTime()
     if not demo and self.cooldown[name] then return end
     if not demo then self.cooldown[name] = now end
-    local entry={ name=name, guid=guid, spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
+    local entry={ name=name, guid=guid, class=giverClass(guid), spell=safeText(spell), icon=icon, at=now, status="new", demo=demo }
     table.insert(self.history,1,entry)
     while #self.history > MAX_HISTORY do table.remove(self.history) end
     if self.db.enabled or demo then
@@ -366,9 +372,33 @@ function ns:Respond(entry, action)
     entry.status="responded"
     return true,"Emote submitted."
 end
+-- The buff this player can return to the giver of `entry`, and whether there is mana for it.
+-- Nothing in combat, once returned or passed, or when the giver is known to be out of sight.
+-- A demo counts as a mage giver, so previews show the row.
+local RETURN_WINDOW=5
+function ns:ReturnFor(entry)
+    if not entry or inCombat() or entry.returned or entry.status=="dismissed" then return end
+    if not entry.demo and self:InSight(entry.guid)==false then return end
+    local mine=UnitClass and clean(select(2,UnitClass("player")),"string")
+    local pick=ns.PickReturn(mine,entry.demo and "MAGE" or entry.class,entry.spell,function(s)
+        return GetSpellInfo~=nil and GetSpellInfo(s)~=nil
+    end)
+    if not pick then return end
+    local usable=true
+    if IsUsableSpell then usable=not select(2,IsUsableSpell(pick.spell)) end
+    return pick,usable
+end
+-- A cast of the pending return landed (UNIT_SPELLCAST_SUCCEEDED): mark the entry returned.
+function ns:ReturnCast(spellName)
+    local p=self.pendingReturn
+    if not p or p.spell~=spellName or GetTime()-p.at>RETURN_WINDOW then return end
+    self.pendingReturn=nil
+    p.entry.returned=spellName
+    return p.entry
+end
 local event=CreateFrame("Frame")
-for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","UNIT_AURA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do event:RegisterEvent(e) end
-event:SetScript("OnEvent",function(_,e,unit,info)
+for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","UNIT_AURA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED"}) do event:RegisterEvent(e) end
+event:SetScript("OnEvent",function(_,e,unit,info,spellID)
     if e=="ADDON_LOADED" and unit==ADDON then ns:InitDB()
     elseif e=="PLAYER_ENTERING_WORLD" and ns.db then ns:Scan(true)
     elseif e=="UNIT_AURA" and unit=="player" and ns.db then
@@ -377,7 +407,13 @@ event:SetScript("OnEvent",function(_,e,unit,info)
     elseif e=="PLAYER_REGEN_DISABLED" then
         ns.baselined=false
         if ns.OnCombat then ns:OnCombat() end
-    elseif e=="PLAYER_REGEN_ENABLED" and ns.db then ns:Scan(true) end
+    elseif e=="PLAYER_REGEN_ENABLED" and ns.db then ns:Scan(true)
+    elseif e=="UNIT_SPELLCAST_SUCCEEDED" and unit=="player" and ns.pendingReturn then
+        -- 1.13-style args: unit, castGUID, spellID. Accept a name too.
+        local spell=clean(spellID,"string") or (GetSpellInfo and clean(spellID,"number") and clean(GetSpellInfo(spellID),"string"))
+        local entry=spell and ns:ReturnCast(spell)
+        if entry and ns.OnReturned then ns:OnReturned(entry) end
+    end
 end)
 
 

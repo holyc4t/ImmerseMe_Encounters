@@ -7,6 +7,7 @@ local function setup()
 	function InCombatLockdown() return w.combat end
 	function IsInInstance() return w.instance ~= nil, w.instance end
 	issecretvalue = nil
+	UnitClass, GetSpellInfo, IsUsableSpell, GetPlayerInfoByGUID = nil, nil, nil, nil
 	C_UnitAuras = { GetAuraDataByIndex = function() end }
 	C_ChatInfo = {}
 	function CreateFrame() return { RegisterEvent = function() end, SetScript = function() end } end
@@ -53,4 +54,58 @@ end)
 test("return: every class has a verb", function()
 	local ns = setup()
 	for class in pairs(ns.returns) do ok(type(ns.returnVerb[class]) == "string", class) end
+end)
+
+-- In-game wiring: the giver's class, the player's spells, the cast that landed.
+local function game(w)
+	w.myClass, w.spells, w.noMana = "PALADIN", { ["Blessing of Kings"] = true }, false
+	function UnitClass() return "Paladin", w.myClass end
+	function GetSpellInfo(s) if type(s) == "string" and w.spells[s] then return s end end
+	function IsUsableSpell(s) return w.spells[s] and not w.noMana, w.noMana end
+	GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+	UnitTokenFromGUID, UnitGUID, UnitIsVisible = nil, nil, nil
+end
+
+test("return: records the giver's class", function()
+	local ns, w = setup(); game(w)
+	eq(ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1").class, "MAGE", "from the GUID")
+	GetPlayerInfoByGUID = nil
+	eq(ns:Record("Brannor", "Arcane Intellect", nil, false, "Player-1-2").class, nil, "unknown without the API")
+	GetPlayerInfoByGUID = function() error("boom") end
+	eq(ns:Record("Corin", "Arcane Intellect", nil, false, "Player-1-3").class, nil, "an API error is no class")
+end)
+test("return: ReturnFor picks for the player's class", function()
+	local ns, w = setup(); game(w)
+	local e = ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	local pick, usable = ns:ReturnFor(e)
+	eq(pick.spell, "Blessing of Kings", "Kings"); eq(usable, true, "usable")
+	w.noMana = true; eq(select(2, ns:ReturnFor(e)), false, "greyed without mana")
+	w.myClass = "WARRIOR"; eq(ns:ReturnFor(e), nil, "nothing to give")
+end)
+test("return: a demo counts as a mage giver", function()
+	local ns, w = setup(); game(w)
+	eq(ns:ReturnFor(ns:Record("Aeloria", "Power Word: Fortitude", nil, true)).spell, "Blessing of Kings")
+end)
+test("return: nothing in combat, out of sight, after returning or passing", function()
+	local ns, w = setup(); game(w)
+	local e = ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	w.combat = true; eq(ns:ReturnFor(e), nil, "combat"); w.combat = false
+	UnitTokenFromGUID = function() return "target" end
+	UnitIsVisible = function() return false end
+	eq(ns:ReturnFor(e), nil, "out of sight")
+	UnitTokenFromGUID, UnitIsVisible = nil, nil
+	e.returned = "Blessing of Kings"; eq(ns:ReturnFor(e), nil, "already returned"); e.returned = nil
+	e.status = "dismissed"; eq(ns:ReturnFor(e), nil, "passed")
+end)
+test("return: a matching cast within 5 s marks it returned", function()
+	local ns, w = setup(); game(w)
+	local e = ns:Record("Aeloria", "Arcane Intellect", nil, false, "Player-1-1")
+	ns.pendingReturn = { entry = e, spell = "Blessing of Kings", at = w.now }
+	eq(ns:ReturnCast("Blessing of Might"), nil, "another spell")
+	eq(ns:ReturnCast("Blessing of Kings"), e, "landed"); eq(e.returned, "Blessing of Kings")
+	eq(ns.pendingReturn, nil, "no longer pending")
+	local f = ns:Record("Brannor", "Arcane Intellect", nil, false, "Player-1-2")
+	ns.pendingReturn = { entry = f, spell = "Blessing of Kings", at = w.now }
+	w.now = w.now + 6
+	eq(ns:ReturnCast("Blessing of Kings"), nil, "too late"); eq(f.returned, nil)
 end)
