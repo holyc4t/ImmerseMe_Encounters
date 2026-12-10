@@ -8,4 +8,6 @@
     <Binding name="IME_RESPOND">
         ImmerseMeEncounters_ShowRecent()
     </Binding>
+    <!-- Clicks the secure button over the toast's return row: an addon cannot cast by itself. -->
+    <Binding name="CLICK ImmerseMeEncounters_Return:LeftButton"/>
 </Bindings>

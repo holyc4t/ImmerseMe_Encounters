@@ -398,6 +398,78 @@ end
 returnRow:SetScript("OnEnter", function(self) f.rowEnter(self) end)
 returnRow:SetScript("OnLeave", function() f.rowLeave() end)
 
+-- The cast itself. An addon cannot cast on its own: a secure button does, on the player's click or
+-- the "Return the blessing" key (Bindings.xml clicks it by name). It lies over the return row while
+-- there is something to cast, and is parented to UIParent so hiding the toast never touches a
+-- protected frame. Its attributes change only out of combat; the toast never shows in combat, and
+-- PLAYER_REGEN_DISABLED (just before lockdown) disarms it.
+local secure = CreateFrame("Button", "ImmerseMeEncounters_Return", UIParent, "SecureActionButtonTemplate")
+secure:RegisterForClicks("AnyUp", "AnyDown")   -- either setting of "cast on key down"
+secure:SetFrameStrata("MEDIUM")
+secure:SetFrameLevel(f:GetFrameLevel() + 6)
+secure:Hide()
+ns.returnButton = secure
+secure:SetScript("OnEnter", function(self) f.rowEnter(self) end)
+secure:SetScript("OnLeave", function() f.rowLeave() end)
+-- Runs after the secure action: remember what was cast, so the landed spell can be matched.
+secure:HookScript("OnClick", function()
+    if f.pick and f.entry then ns.pendingReturn = { entry = f.entry, spell = f.pick.spell, at = GetTime() } end
+end)
+
+-- A unit token for the giver, when the client has one (party, target, mouseover, a nameplate).
+local function unitFor(guid)
+    if type(guid) ~= "string" then return end
+    if UnitTokenFromGUID then
+        local ok, u = pcall(UnitTokenFromGUID, guid)
+        if ok and type(u) == "string" then return u end
+    end
+    if UnitGUID then
+        for _, u in ipairs({ "target", "mouseover", "focus" }) do
+            local ok, g = pcall(UnitGUID, u)
+            if ok and g == guid then return u end
+        end
+    end
+end
+
+function ns:DisarmReturn()
+    if self.InCombat() then return end
+    for _, k in ipairs({ "type", "spell", "unit", "macrotext" }) do secure:SetAttribute(k, nil) end
+    secure:ClearAllPoints()
+    secure:Hide()
+end
+
+-- Points the button at the giver: the spell on their unit, or a macro that targets them by name,
+-- casts, and puts your target back. Disarmed whenever there is nothing the player can cast now.
+function ns:ArmReturn()
+    if self.InCombat() then return end
+    local e, p = f.entry, f.pick
+    if not (f:IsShown() and e and p and f.rowUsable and not f.returnDone and not e.demo) then
+        self:DisarmReturn(); return
+    end
+    local unit = unitFor(e.guid)
+    if unit then
+        secure:SetAttribute("type", "spell")
+        secure:SetAttribute("spell", p.spell)
+        secure:SetAttribute("unit", unit)
+        secure:SetAttribute("macrotext", nil)
+    else
+        secure:SetAttribute("type", "macro")
+        secure:SetAttribute("macrotext", self.ReturnMacro(e.name, p.spell, UnitExists and UnitExists("target") == true))
+        secure:SetAttribute("spell", nil)
+        secure:SetAttribute("unit", nil)
+    end
+    secure:ClearAllPoints()
+    secure:SetAllPoints(returnRow)
+    secure:Show()
+end
+
+-- The macro remembers whether you had a target: rebuild it when that changes.
+local watcher = CreateFrame("Frame")
+watcher:RegisterEvent("PLAYER_TARGET_CHANGED")
+watcher:SetScript("OnEvent", function()
+    if secure:IsShown() then ns:ArmReturn() end
+end)
+
 function respond(action)
     local e = f.entry
     if not e then return end
@@ -483,6 +555,7 @@ function ns:ShowEncounter(e)
     f:SetAlpha(1)
     self:RefreshMedallionCount()
     f:Show()
+    self:ArmReturn()
 end
 
 -- The return landed (Core's UNIT_SPELLCAST_SUCCEEDED): the row says so; with the top already

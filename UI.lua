@@ -5,6 +5,7 @@ BINDING_HEADER_IMMERSEME_ENCOUNTERS = "ImmerseMe: Encounters"
 BINDING_NAME_IME_DIALOGUE = "Open dialogue compass"
 BINDING_NAME_IME_RECENT = "Open encounter journal"
 BINDING_NAME_IME_RESPOND = "Show latest unanswered encounter"
+_G["BINDING_NAME_CLICK ImmerseMeEncounters_Return:LeftButton"] = "Return the blessing"
 local gold, muted, pale = {0.87,0.73,0.44}, {0.65,0.59,0.48}, {0.95,0.89,0.76}
 local function tint(f,c) f:SetTextColor(c[1],c[2],c[3]) end
 local function text(parent, font, value, color)

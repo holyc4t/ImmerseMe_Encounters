@@ -399,3 +399,85 @@ test("return row: tooltip says why", function()
 	ok(lines:find("Blessing of Kings", 1, true), "spell"); ok(lines:find("Mage · helps every class", 1, true), "why")
 	env.tick(30); eq(m:IsShown(), true, "hovering the row pauses the timer")
 end)
+
+-- The secure button over the return row: what a click or the key would cast.
+local function attrs() return rawget(ImmerseMeEncounters_Return, "attrs") or {} end
+
+test("return button: armed as a macro for a stranger", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	eq(attrs().type, "macro", "macro")
+	eq(attrs().macrotext, "/targetexact Aeloria\n/cast Blessing of Kings\n/cleartarget", "target, cast, clear")
+	eq(ImmerseMeEncounters_Return:IsShown(), true, "over the row")
+end)
+
+test("return button: restores the target, rebuilt on target change", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.hasTarget = true
+	env.fire("PLAYER_TARGET_CHANGED")
+	ok(attrs().macrotext:find("/targetlasttarget$"), "back to the last target")
+end)
+
+test("return button: casts on the unit when there is one", function()
+	local env = MockUI(FILES)
+	UnitTokenFromGUID = function() return "target" end
+	env.units.target = "Player-1-1"
+	paladin(env)
+	eq(attrs().type, "spell"); eq(attrs().spell, "Blessing of Kings"); eq(attrs().unit, "target")
+	eq(attrs().macrotext, nil, "no macro")
+end)
+
+test("return button: disarmed when combat starts", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.fire("PLAYER_REGEN_DISABLED")   -- fires just before lockdown
+	eq(attrs().type, nil, "nothing to cast"); eq(ImmerseMeEncounters_Return:IsShown(), false, "hidden")
+end)
+
+test("return button: never changes attributes in combat", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.combat = true
+	env.ns:DisarmReturn()
+	eq(attrs().type, "macro", "left alone in combat")
+end)
+
+test("return button: no type after the toast folds", function()
+	local env = MockUI(FILES)
+	paladin(env)
+	env.tick(20)
+	eq(ImmerseMeEncounters_Medallion:IsShown(), false, "faded")
+	eq(attrs().type, nil, "the key does nothing")
+end)
+
+test("return button: no type without mana, after the cast, or for a demo", function()
+	local env = MockUI(FILES)
+	env.noMana = true
+	paladin(env); eq(attrs().type, nil, "no mana")
+	env = MockUI(FILES)
+	local m, e = paladin(env)
+	env.ns:OnReturned(e); eq(attrs().type, nil, "already returned")
+	env = MockUI(FILES)
+	env.myClass, env.spells = "PALADIN", { ["Blessing of Kings"] = true }
+	SlashCmdList.IMMERSEMEENCOUNTERS("demo"); env.tick(1)
+	eq(ImmerseMeEncounters_Medallion.returnRow:IsShown(), true, "preview row")
+	eq(attrs().type, nil, "a preview casts nothing")
+end)
+
+test("return button: a click marks the return pending, the cast lands", function()
+	local env = MockUI(FILES)
+	local m, e = paladin(env)
+	ImmerseMeEncounters_Return:Click()
+	eq(env.ns.pendingReturn.spell, "Blessing of Kings", "pending")
+	env.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", "Blessing of Kings")
+	eq(e.returned, "Blessing of Kings", "returned")
+	ok(m.returnRow.text.value:find("Blessed Aeloria", 1, true), "the row says so")
+end)
+
+test("bindings: the key clicks the return button", function()
+	MockUI(FILES)
+	local fh = assert(io.open("Bindings.xml")); local xml = fh:read("*a"); fh:close()
+	ok(xml:find('name="CLICK ImmerseMeEncounters_Return:LeftButton"', 1, true), "binding")
+	eq(_G["BINDING_NAME_CLICK ImmerseMeEncounters_Return:LeftButton"], "Return the blessing")
+end)
