@@ -375,6 +375,37 @@ function ns:Respond(entry, action)
     entry.status="responded"
     return true,"Emote submitted."
 end
+-- Spell lookups. Forever has no GetSpellInfo / IsUsableSpell / GetSpellTexture: only C_Spell.
+-- Older clients get the old globals.
+local function knowsSpell(name)
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok,info=pcall(C_Spell.GetSpellInfo,name)
+        local id=ok and type(info)=="table" and clean(info.spellID,"number")
+        if not id then return false end
+        if IsPlayerSpell then return IsPlayerSpell(id)==true or (IsSpellKnown~=nil and IsSpellKnown(id)==true) end
+        return true
+    end
+    return GetSpellInfo~=nil and GetSpellInfo(name)~=nil
+end
+local function spellUsable(name)
+    local fn=(C_Spell and C_Spell.IsSpellUsable) or IsUsableSpell
+    if not fn then return true end
+    local ok,_,noMana=pcall(fn,name)
+    return not (ok and noMana==true)
+end
+function ns.SpellName(id)
+    if C_Spell and C_Spell.GetSpellName then
+        local ok,n=pcall(C_Spell.GetSpellName,id)
+        return ok and clean(n,"string") or nil
+    end
+    return GetSpellInfo and clean((GetSpellInfo(id)),"string") or nil
+end
+function ns.SpellTexture(name)
+    local fn=(C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+    if not fn then return end
+    local ok,t=pcall(fn,name)
+    return ok and t or nil
+end
 -- The buff this player can return to the giver of `entry`, and whether there is mana for it.
 -- Nothing in combat, once returned or passed, or when the giver is known to be out of sight.
 -- A demo counts as a mage giver, so previews show the row.
@@ -383,12 +414,10 @@ function ns:ReturnFor(entry)
     if not entry or inCombat() or entry.returned or entry.status=="dismissed" then return end
     if not entry.demo and self:InSight(entry.guid)==false then return end
     local mine=UnitClass and clean(select(2,UnitClass("player")),"string")
-    local pick=ns.PickReturn(mine,entry.demo and "MAGE" or entry.class,entry.spell,function(s)
-        return GetSpellInfo~=nil and GetSpellInfo(s)~=nil
-    end)
+    local pick=ns.PickReturn(mine,entry.demo and "MAGE" or entry.class,entry.spell,knowsSpell)
     if not pick then return end
     local usable=true
-    if IsUsableSpell then usable=not select(2,IsUsableSpell(pick.spell)) end
+    usable=spellUsable(pick.spell)
     return pick,usable
 end
 -- The journal's words for a returned buff: "Blessed · Kings" (your class's verb, the short name).
@@ -420,7 +449,7 @@ event:SetScript("OnEvent",function(_,e,unit,info,spellID)
     elseif e=="PLAYER_REGEN_ENABLED" and ns.db then ns:Scan(true)
     elseif e=="UNIT_SPELLCAST_SUCCEEDED" and unit=="player" and ns.pendingReturn then
         -- 1.13-style args: unit, castGUID, spellID. Accept a name too.
-        local spell=clean(spellID,"string") or (GetSpellInfo and clean(spellID,"number") and clean(GetSpellInfo(spellID),"string"))
+        local spell=clean(spellID,"string") or (clean(spellID,"number") and ns.SpellName(spellID))
         local entry=spell and ns:ReturnCast(spell)
         if entry and ns.OnReturned then ns:OnReturned(entry) end
     end

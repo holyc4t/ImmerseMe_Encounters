@@ -7,7 +7,7 @@ local function setup()
 	function InCombatLockdown() return w.combat end
 	function IsInInstance() return w.instance ~= nil, w.instance end
 	issecretvalue = nil
-	UnitClass, GetSpellInfo, IsUsableSpell, GetPlayerInfoByGUID = nil, nil, nil, nil
+	UnitClass, GetSpellInfo, IsUsableSpell, GetPlayerInfoByGUID, C_Spell, IsPlayerSpell = nil, nil, nil, nil, nil, nil
 	C_UnitAuras = { GetAuraDataByIndex = function() end }
 	C_ChatInfo = {}
 	function CreateFrame() return { RegisterEvent = function() end, SetScript = function() end } end
@@ -108,4 +108,35 @@ test("return: a matching cast within 5 s marks it returned", function()
 	ns.pendingReturn = { entry = f, spell = "Blessing of Kings", at = w.now }
 	w.now = w.now + 6
 	eq(ns:ReturnCast("Blessing of Kings"), nil, "too late"); eq(f.returned, nil)
+end)
+
+-- Forever has no GetSpellInfo: only C_Spell (spell info as a table, names only for known spells).
+local function modern(w)
+	game(w)
+	GetSpellInfo, IsUsableSpell = nil, nil
+	C_Spell = {
+		GetSpellInfo = function(s) if w.spells[s] then return { name = s, spellID = 19740 } end end,
+		GetSpellName = function(id) return id == 19740 and "Blessing of Might" or nil end,
+		IsSpellUsable = function(s) return w.spells[s] and not w.noMana, w.noMana end,
+	}
+	IsPlayerSpell = function(id) return id == 19740 end
+end
+
+test("return: C_Spell only, as on Forever", function()
+	local ns, w = setup(); modern(w)
+	w.spells = { ["Blessing of Might"] = true }
+	GetPlayerInfoByGUID = function() return "Warrior", "WARRIOR" end
+	local e = ns:Record("Aeloria", "Battle Shout", nil, false, "Player-1-1")
+	local pick, usable = ns:ReturnFor(e)
+	eq(pick and pick.spell, "Blessing of Might", "known through C_Spell"); eq(usable, true, "usable")
+	w.noMana = true; eq(select(2, ns:ReturnFor(e)), false, "no mana through C_Spell")
+	IsPlayerSpell = function() return false end
+	eq(ns:ReturnFor(e), nil, "a spell the player doesn't have")
+	C_Spell, IsPlayerSpell = nil, nil
+end)
+
+test("return: the landed cast is named from its spell ID through C_Spell", function()
+	local ns, w = setup(); modern(w)
+	eq(ns.SpellName(19740), "Blessing of Might")
+	C_Spell = nil
 end)

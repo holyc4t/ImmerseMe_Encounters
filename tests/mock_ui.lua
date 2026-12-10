@@ -80,6 +80,7 @@ return function(files)
 	-- The player's class and spellbook: env.myClass ("PALADIN"), env.spells[name] = true, env.noMana.
 	env.spells = {}
 	function UnitClass() return env.myClass, env.myClass end
+	C_Spell, IsPlayerSpell = nil, nil
 	function UnitExists(u) return u == "target" and env.hasTarget == true end
 	function GetSpellInfo(s) if env.spells[s] then return s end end
 	function IsUsableSpell(s) return env.spells[s] == true and not env.noMana, env.noMana == true end

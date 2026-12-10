@@ -212,7 +212,7 @@ local function paintRow()
         rowText:SetText(CHECK .. (ns.returnVerb[myClass()] or "Blessed") .. " " .. ns.SafeText(f.entry.name))
         rowText:SetTextColor(SAGE[1], SAGE[2], SAGE[3])
     else
-        local tex = GetSpellTexture and GetSpellTexture(p.spell)
+        local tex = ns.SpellTexture(p.spell)
         rowIcon:SetTexture(tex)
         rowIcon:SetShown(tex ~= nil)
         if rowIcon.SetDesaturated then rowIcon:SetDesaturated(not f.rowUsable) end
